@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 @testable import AiMonit
 
@@ -238,26 +239,35 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
 
 @Test @MainActor func inFlightRestart() async throws {
   let gate = DispatchSemaphore(value: 0)
-  let (events, continuation) = AsyncStream<String>.makeStream()
+  // The synchronous collector runs off the main actor. Hold its first pass
+  // open while the main actor cancels it and schedules a replacement.
+  let counts = OSAllocatedUnfairLock(initialState: (started: 0, active: 0, peak: 0))
   let monitor = Monitor(client: OllamaClient { _ in throw OllamaFailure.offline }) { previous in
-    continuation.yield("begin")
-    if gate.wait(timeout: .now() + 3) == .timedOut { Issue.record("Collector timed out") }
-    continuation.yield("end")
+    let pass = counts.withLock { state in
+      state.started += 1
+      state.active += 1
+      state.peak = max(state.peak, state.active)
+      return state.started
+    }
+    defer { counts.withLock { $0.active -= 1 } }
+    if pass == 1 && gate.wait(timeout: .now() + 3) == .timedOut {
+      Issue.record("Collector timed out")
+    }
     return SystemSnapshot(
       ticks: nil, cpu: previous == nil ? nil : 1, total: 1, used: 1,
       instant: Task.isCancelled ? 1 : 2, rows: [], groups: [], missing: 0)
   }
-  var iterator = events.makeAsyncIterator()
   monitor.restart()
-  #expect(await iterator.next() == "begin")
+  try await waitUntil { counts.withLock { $0.active == 1 } }
   monitor.interval = 5
   monitor.sleep(true)
   monitor.sleep(false)
+  await Task.yield()
   gate.signal()
-  gate.signal()
-  for expected in ["end", "begin", "end"] { #expect(await iterator.next() == expected) }
   try await waitUntil { monitor.sample != nil }
   monitor.toggle()
+  let result = counts.withLock { $0 }
+  #expect(result.peak == 1 && result.started == 2 && result.active == 0)
   #expect(monitor.history.count == 1 && monitor.sample?.instant == 2)
   #expect(monitor.sample?.cpu == nil)
 }

@@ -254,3 +254,18 @@ private actor Requests {
   #expect(runtime.loaded?.count == 1 && runtime.failure == nil)
   #expect(runtime.events.map(\.loaded) == [false])
 }
+
+@Test @MainActor func malformedInventoryPreservesLoadedModels() async throws {
+  let requests = Requests()
+  let runtime = LocalRuntime(
+    OllamaClient { request in
+      if request.url?.path == "/api/tags" { return (Data("{}".utf8), 200) }
+      return try await requests.respond(request)
+    })
+  runtime.start()
+  defer { runtime.stop() }
+  try await waitUntil { !runtime.refreshing }
+  #expect(runtime.status == .partial && runtime.loaded?.count == 1)
+  #expect(runtime.installed == nil && runtime.inventoryDate == nil)
+  #expect(await requests.generates.isEmpty)
+}
