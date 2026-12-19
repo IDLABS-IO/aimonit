@@ -1,8 +1,29 @@
 import AppKit
 import Observation
 
+// XNU exports Dispatch pressure flags on some systems. The key is optional.
+// Fall back to the event source when it is absent, restricted or unfamiliar.
+func pressureLabel(_ level: UInt32) -> String {
+  switch DispatchSource.MemoryPressureEvent(rawValue: UInt(level)) {
+  case .normal: "normal"
+  case .warning: "warning"
+  case .critical: "critical"
+  default: "unavailable"
+  }
+}
+
+private func initialPressure() -> String {
+  var level: UInt32 = 0
+  var size = MemoryLayout.size(ofValue: level)
+  guard sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0,
+    size == MemoryLayout.size(ofValue: level)
+  else { return "unavailable" }
+  return pressureLabel(level)
+}
+
 @MainActor @Observable
 final class Monitor {
+  let runtime: LocalRuntime
   private(set) var history: [Reading] = []
   private(set) var sample: Sample?
   private(set) var pressure = "unavailable"
@@ -21,7 +42,11 @@ final class Monitor {
   @ObservationIgnored private var loop: Task<Void, Never>?
   private let collect: @Sendable (Sample?) -> Sample
 
-  init(collect: @escaping @Sendable (Sample?) -> Sample = Sampler.read) {
+  init(
+    client: OllamaClient = OllamaClient(),
+    collect: @escaping @Sendable (Sample?) -> Sample = Sampler.read
+  ) {
+    runtime = LocalRuntime(client)
     self.collect = collect
   }
 
@@ -50,11 +75,12 @@ final class Monitor {
   // and takes a fresh baseline so CPU never spans a pause or sleep.
   func restart() {
     loop?.cancel()
+    runtime.stop()
     pressureSource?.cancel()
     pressureSource = nil
     guard !paused && !sleeping else { return }
-    pressure = "unavailable"
-    // This source only delivers changes. Never infer the initial state from used RAM.
+    runtime.start()
+    pressure = initialPressure()
     let source = DispatchSource.makeMemoryPressureSource(
       eventMask: [.normal, .warning, .critical], queue: .main)
     pressureSource = source
