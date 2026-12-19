@@ -1,0 +1,88 @@
+import AppKit
+import Observation
+
+@MainActor @Observable
+final class Monitor {
+  private(set) var history: [Reading] = []
+  private(set) var sample: Sample?
+  private(set) var pressure = "unavailable"
+  @ObservationIgnored private var pressureSource: DispatchSourceMemoryPressure?
+  private(set) var paused = false
+  private(set) var sleeping = false
+  var indicator = UserDefaults.standard.string(forKey: "indicator") ?? "memory" {
+    didSet { UserDefaults.standard.set(indicator, forKey: "indicator") }
+  }
+  var interval = UserDefaults.standard.integer(forKey: "interval") == 5 ? 5 : 2 {
+    didSet {
+      UserDefaults.standard.set(interval, forKey: "interval")
+      restart()
+    }
+  }
+  @ObservationIgnored private var loop: Task<Void, Never>?
+  private let collect: @Sendable (Sample?) -> Sample
+
+  init(collect: @escaping @Sendable (Sample?) -> Sample = Sampler.read) {
+    self.collect = collect
+  }
+
+  func record(_ snapshot: Sample) {
+    // Drop discontinuities rather than drawing a line across a clock change or long stall.
+    if let last = history.last {
+      let delta = snapshot.date.timeIntervalSince(last.id)
+      if delta <= 0 || delta > Double(interval * 3) { history.removeAll(keepingCapacity: true) }
+    }
+    sample = snapshot
+    history.append(Reading(snapshot))
+    if history.count > 90 { history.removeFirst() }
+  }
+
+  func toggle() {
+    paused.toggle()
+    restart()
+  }
+
+  func sleep(_ value: Bool) {
+    sleeping = value
+    restart()
+  }
+
+  // Owned by the application. Each replacement discards in-flight results
+  // and takes a fresh baseline so CPU never spans a pause or sleep.
+  func restart() {
+    loop?.cancel()
+    pressureSource?.cancel()
+    pressureSource = nil
+    guard !paused && !sleeping else { return }
+    pressure = "unavailable"
+    // This source only delivers changes. Never infer the initial state from used RAM.
+    let source = DispatchSource.makeMemoryPressureSource(
+      eventMask: [.normal, .warning, .critical], queue: .main)
+    pressureSource = source
+    source.setEventHandler { [weak self] in
+      guard let self, let current = self.pressureSource else { return }
+      let flags = current.data
+      if flags.contains(.critical) {
+        self.pressure = "critical"
+      } else if flags.contains(.warning) {
+        self.pressure = "warning"
+      } else if flags.contains(.normal) {
+        self.pressure = "normal"
+      }
+    }
+    source.activate()
+    history.removeAll(keepingCapacity: true)
+    sample = nil
+    loop = Task { [weak self, interval, collect] in
+      var previous: Sample?
+      while !Task.isCancelled {
+        let snapshot = await Task.detached(priority: .utility) { [previous] in
+          collect(previous)
+        }.value
+        guard !Task.isCancelled, self != nil else { return }
+        self?.record(snapshot)
+        previous = snapshot
+        try? await Task.sleep(for: .seconds(interval))
+      }
+    }
+  }
+}

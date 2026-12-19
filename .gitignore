@@ -60,3 +60,33 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+.DS_Store
+.swiftpm/
+
+/Validation.local/
+
+# Local build products and development settings
+DerivedData/
+*.xcuserstate
+*.xcarchive/
+*.app/
+*.dmg
+*.pkg
+*.local.xcconfig
+.env
+.env.*
+!.env.example
+*.p12
+*.mobileprovision
+
+# Local performance traces and process exports
+*.trace/
+*.profraw
+*.profdata
+*.csv
+*.ips
+*.crash
+*.log
+*.sample.txt
+process-dump*
