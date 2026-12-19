@@ -47,14 +47,13 @@ final class Monitor {
   @ObservationIgnored private var pressureSource: DispatchSourceMemoryPressure?
   private(set) var paused = false
   private(set) var sleeping = false
-  var indicator =
-    MenuBarIndicator(rawValue: UserDefaults.standard.string(forKey: "indicator") ?? "") ?? .memory
-  {
-    didSet { UserDefaults.standard.set(indicator.rawValue, forKey: "indicator") }
+  private let defaults: UserDefaults
+  var indicator: MenuBarIndicator {
+    didSet { defaults.set(indicator.rawValue, forKey: "indicator") }
   }
-  var interval = UserDefaults.standard.integer(forKey: "interval") == 5 ? 5 : 2 {
+  var interval: Int {
     didSet {
-      UserDefaults.standard.set(interval, forKey: "interval")
+      defaults.set(interval, forKey: "interval")
       restart()
     }
   }
@@ -62,9 +61,13 @@ final class Monitor {
   private let collector: Collector
 
   init(
+    defaults: UserDefaults = .standard,
     client: OllamaClient = OllamaClient(),
     collect: @escaping @Sendable (SystemSnapshot?) -> SystemSnapshot = Sampler.read
   ) {
+    self.defaults = defaults
+    indicator = MenuBarIndicator(rawValue: defaults.string(forKey: "indicator") ?? "") ?? .memory
+    interval = defaults.integer(forKey: "interval") == 5 ? 5 : 2
     runtime = LocalRuntime(client)
     collector = Collector(collect)
   }

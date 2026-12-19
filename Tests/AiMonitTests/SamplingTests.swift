@@ -49,10 +49,15 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
 }
 
 @Test @MainActor func pauseAndWake() async throws {
-  let monitor = Monitor(client: OllamaClient { _ in throw OllamaFailure.offline }) { _ in
+  let preferences = try TestPreferences()
+  defer { preferences.clear() }
+  let monitor = Monitor(
+    defaults: preferences.defaults, client: OllamaClient { _ in throw OllamaFailure.offline }
+  ) { _ in
     SystemSnapshot(
       ticks: nil, cpu: nil, total: 0, used: nil, instant: 0, rows: [], groups: [], missing: 0)
   }
+  defer { monitor.sleep(true) }
   monitor.restart()
   try await waitUntil { monitor.sample != nil }
   let date = try #require(monitor.sample?.date)
@@ -132,10 +137,15 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
 }
 
 @Test @MainActor func repeatedRestarts() async throws {
-  let m = Monitor(client: OllamaClient { _ in throw OllamaFailure.offline }) { _ in
+  let preferences = try TestPreferences()
+  defer { preferences.clear() }
+  let m = Monitor(
+    defaults: preferences.defaults, client: OllamaClient { _ in throw OllamaFailure.offline }
+  ) { _ in
     SystemSnapshot(
       ticks: nil, cpu: nil, total: 1, used: 1, instant: 0, rows: [], groups: [], missing: 0)
   }
+  defer { m.sleep(true) }
   for _ in 0..<20 {
     m.restart()
     m.toggle()
@@ -150,8 +160,10 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
   #expect(m.sample?.date == frozen)
 }
 
-@Test @MainActor func historyIsBoundedAndDiscontinuous() {
-  let m = Monitor()
+@Test @MainActor func historyIsBoundedAndDiscontinuous() throws {
+  let preferences = try TestPreferences()
+  defer { preferences.clear() }
+  let m = Monitor(defaults: preferences.defaults)
   var snapshot = SystemSnapshot(
     ticks: nil, cpu: nil, total: 100, used: 30, instant: 0, rows: [], groups: [], missing: 0)
   let origin = snapshot.date
@@ -242,7 +254,11 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
   // The synchronous collector runs off the main actor. Hold its first pass
   // open while the main actor cancels it and schedules a replacement.
   let counts = OSAllocatedUnfairLock(initialState: (started: 0, active: 0, peak: 0))
-  let monitor = Monitor(client: OllamaClient { _ in throw OllamaFailure.offline }) { previous in
+  let preferences = try TestPreferences()
+  defer { preferences.clear() }
+  let monitor = Monitor(
+    defaults: preferences.defaults, client: OllamaClient { _ in throw OllamaFailure.offline }
+  ) { previous in
     let pass = counts.withLock { state in
       state.started += 1
       state.active += 1
@@ -257,9 +273,11 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
       ticks: nil, cpu: previous == nil ? nil : 1, total: 1, used: 1,
       instant: Task.isCancelled ? 1 : 2, rows: [], groups: [], missing: 0)
   }
+  defer { monitor.sleep(true) }
   monitor.restart()
   try await waitUntil { counts.withLock { $0.active == 1 } }
   monitor.interval = 5
+  #expect(preferences.defaults.integer(forKey: "interval") == 5)
   monitor.sleep(true)
   monitor.sleep(false)
   await Task.yield()
@@ -270,4 +288,22 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
   #expect(result.peak == 1 && result.started == 2 && result.active == 0)
   #expect(monitor.history.count == 1 && monitor.sample?.instant == 2)
   #expect(monitor.sample?.cpu == nil)
+}
+
+@Test @MainActor func monitorPreferencesAreIsolated() throws {
+  let first = try TestPreferences()
+  defer { first.clear() }
+  let second = try TestPreferences()
+  defer { second.clear() }
+  first.defaults.set(5, forKey: "interval")
+  first.defaults.set("cpu", forKey: "indicator")
+  let monitor = Monitor(defaults: first.defaults)
+  monitor.sleep(true)
+  #expect(monitor.interval == 5 && monitor.indicator == .cpu)
+  monitor.interval = 2
+  monitor.indicator = .count
+  #expect(first.defaults.integer(forKey: "interval") == 2)
+  #expect(first.defaults.string(forKey: "indicator") == "count")
+  #expect(second.defaults.object(forKey: "interval") == nil)
+  #expect(second.defaults.object(forKey: "indicator") == nil)
 }

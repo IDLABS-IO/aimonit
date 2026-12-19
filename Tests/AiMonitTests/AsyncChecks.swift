@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 // Wait for an observable condition, with a deadline for broken transitions.
@@ -10,5 +11,18 @@ import Testing
     try #require(
       ContinuousClock.now < deadline, "Condition timed out", sourceLocation: sourceLocation)
     try await Task.sleep(for: .milliseconds(5))
+  }
+}
+
+struct TestPreferences {
+  private let suite = "AiMonitTests." + UUID().uuidString
+  let defaults: UserDefaults
+
+  init() throws {
+    defaults = try #require(UserDefaults(suiteName: suite))
+  }
+
+  func clear() {
+    defaults.removePersistentDomain(forName: suite)
   }
 }

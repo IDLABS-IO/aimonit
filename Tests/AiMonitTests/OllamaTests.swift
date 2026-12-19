@@ -133,7 +133,10 @@ private actor Requests {
 
 @Test @MainActor func pauseCancelsPolling() async throws {
   let requests = Requests()
+  let preferences = try TestPreferences()
+  defer { preferences.clear() }
   let monitor = Monitor(
+    defaults: preferences.defaults,
     client: OllamaClient { req in
       let response = try await requests.respond(req)
       try await requests.waitForCancellation()
@@ -143,6 +146,7 @@ private actor Requests {
     SystemSnapshot(
       ticks: nil, cpu: nil, total: 100, used: 60, instant: 0, rows: [], groups: [], missing: 0)
   }
+  defer { monitor.sleep(true) }
   monitor.restart()
   try await waitUntil { await !requests.paths.isEmpty }
   monitor.toggle()
@@ -173,6 +177,7 @@ private actor Requests {
       return response
     })
   r.start()
+  defer { r.stop() }
   try await settle(r)
   let model = try #require(r.loaded?.first)
   r.perform(.test, model: model)
