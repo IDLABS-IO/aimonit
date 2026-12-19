@@ -1,6 +1,6 @@
 import SwiftUI
 
-@MainActor final class StatusItem: NSObject, NSPopoverDelegate {
+@MainActor final class StatusItemController: NSObject, NSPopoverDelegate {
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   private let panel = NSPopover()
   private let monitor: Monitor
@@ -62,19 +62,19 @@ import SwiftUI
         paused
           ? "paused"
           : sample == nil ? "loading" : (sample?.missing ?? 0) > 0 ? "partial" : "monitoring")
-      guard mode != "icon" else {
+      guard mode != .icon else {
         button?.title = ""
         return
       }
-      guard let s = sample else {
+      guard let snapshot = sample else {
         button?.title = " …"
         return
       }
       let value: String
       switch mode {
-      case "cpu": value = percent(s.ai.sum(\.cpu))
-      case "count": value = s.rows.isEmpty ? "—" : String(s.groups.count)
-      default: value = bytes(s.ai.sum(\.memory), estimated: true)
+      case .cpu: value = percent(snapshot.ai.sum(\.cpu))
+      case .count: value = snapshot.rows.isEmpty ? "—" : String(snapshot.groups.count)
+      default: value = bytes(snapshot.ai.sum(\.memory), estimated: true)
       }
       let title = " AI " + value
       if button?.title != title { button?.title = title }

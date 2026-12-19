@@ -29,18 +29,22 @@ private struct Pause: View {
   }
 }
 
+private enum NavigationPage: String {
+  case overview, workloads, models, apps
+}
+
 struct Dashboard: View {
   let monitor: Monitor
-  let status: StatusItem
+  let status: StatusItemController
   @Environment(\.openWindow) private var open
   @Environment(\.openSettings) private var settings
   @Environment(\.colorScheme) private var scheme
-  @State private var page = "overview"
-  private func destination(_ key: String, _ symbol: String) -> some View {
+  @State private var page = NavigationPage.overview
+  private func destination(_ key: NavigationPage, _ symbol: String) -> some View {
     Button {
       page = key
     } label: {
-      Label(tr(key), systemImage: symbol).font(.body.weight(.medium)).frame(
+      Label(tr(key.rawValue), systemImage: symbol).font(.body.weight(.medium)).frame(
         maxWidth: .infinity, alignment: .leading
       ).padding(8)
         .foregroundStyle(page == key ? colors.accent : Color.primary)
@@ -48,17 +52,43 @@ struct Dashboard: View {
         .contentShape(Rectangle())
     }.buttonStyle(.plain).accessibilityAddTraits(page == key ? .isSelected : [])
   }
+  @ViewBuilder private func overview(_ snapshot: SystemSnapshot) -> some View {
+    HStack(spacing: 20) {
+      Footprint(sample: snapshot, compact: false)
+      Divider()
+      VStack(spacing: 15) {
+        LabeledContent(tr("cpu"), value: percent(snapshot.ai.sum(\.cpu)))
+        Divider()
+        LabeledContent(
+          tr("count"), value: snapshot.rows.isEmpty ? "—" : String(snapshot.groups.count))
+      }.frame(width: 185)
+    }.padding(16).background(colors.surface, in: .rect(cornerRadius: 10))
+    RuntimeSummary(runtime: monitor.runtime, sample: snapshot, compact: false)
+    HStack {
+      Text(tr("resources")).font(.title3.bold())
+      Spacer()
+      Image(systemName: "info.circle").help(tr("semantics"))
+    }
+    Activity(
+      runtime: monitor.runtime, pressure: monitor.pressure, history: monitor.history,
+      sample: snapshot
+    )
+    .padding().background(
+      colors.surface, in: .rect(cornerRadius: 10))
+    Text(tr("top")).font(.title3.bold())
+  }
+
   private var colors: Palette { Palette(dark: scheme == .dark) }
 
   var body: some View {
     NavigationSplitView {
       VStack(alignment: .leading, spacing: 5) {
         Text(tr("ai").uppercased()).font(.caption.bold()).foregroundStyle(.secondary).padding(8)
-        destination("overview", "gauge.with.dots.needle.50percent")
-        destination("workloads", "waveform.path.ecg")
-        destination("models", "cube")
+        destination(.overview, "gauge.with.dots.needle.50percent")
+        destination(.workloads, "waveform.path.ecg")
+        destination(.models, "cube")
         Text(tr("system").uppercased()).font(.caption.bold()).foregroundStyle(.secondary).padding(8)
-        destination("apps", "square.grid.2x2")
+        destination(.apps, "square.grid.2x2")
         Spacer()
       }.padding(12).background(colors.surface).navigationSplitViewColumnWidth(205)
         .safeAreaInset(edge: .bottom) {
@@ -70,52 +100,30 @@ struct Dashboard: View {
     } detail: {
       VStack(alignment: .leading, spacing: 18) {
         HStack {
-          Text(tr(page)).font(.largeTitle.bold())
+          Text(tr(page.rawValue)).font(.largeTitle.bold())
           Spacer()
-          if let s = monitor.sample {
+          if let snapshot = monitor.sample {
             Text(
-              bytes(s.total) + " · " + String(ProcessInfo.processInfo.activeProcessorCount) + " "
+              bytes(snapshot.total) + " · " + String(ProcessInfo.processInfo.activeProcessorCount) + " "
                 + tr("cores")
             )
             .foregroundStyle(.secondary)
           }
         }
-        if let s = monitor.sample {
-          if page == "models" {
+        if let snapshot = monitor.sample {
+          if page == .models {
             LocalModels(monitor: monitor)
-          } else if page == "apps" {
-            Applications(sample: s)
-            Coverage(sample: s)
+          } else if page == .apps {
+            Applications(sample: snapshot)
+            Coverage(sample: snapshot)
           } else {
             ScrollView {
               VStack(alignment: .leading, spacing: 13) {
-                if page != "workloads" {
-                  HStack(spacing: 20) {
-                    Footprint(sample: s, compact: false)
-                    Divider()
-                    VStack(spacing: 15) {
-                      LabeledContent(tr("cpu"), value: percent(s.ai.sum(\.cpu)))
-                      Divider()
-                      LabeledContent(
-                        tr("count"), value: s.rows.isEmpty ? "—" : String(s.groups.count))
-                    }.frame(width: 185)
-                  }.padding(16).background(colors.surface, in: .rect(cornerRadius: 10))
-                  RuntimeSummary(runtime: monitor.runtime, sample: s, compact: false)
-                  HStack {
-                    Text(tr("resources")).font(.title3.bold())
-                    Spacer()
-                    Image(systemName: "info.circle").help(tr("semantics"))
-                  }
-                  Activity(
-                    runtime: monitor.runtime, pressure: monitor.pressure, history: monitor.history,
-                    sample: s
-                  )
-                  .padding().background(
-                    colors.surface, in: .rect(cornerRadius: 10))
-                  Text(tr("top")).font(.title3.bold())
+                if page != .workloads {
+                  overview(snapshot)
                 }
-                Groups(sample: s, compact: page == "overview")
-                Coverage(sample: s)
+                Groups(sample: snapshot, compact: page == .overview)
+                Coverage(sample: snapshot)
               }
             }
           }
@@ -147,7 +155,7 @@ private struct Waiting: View {
 }
 
 private struct Coverage: View {
-  let sample: Sample
+  let sample: SystemSnapshot
   var body: some View {
     HStack {
       if sample.rows.isEmpty {
@@ -161,7 +169,7 @@ private struct Coverage: View {
 }
 
 private struct Footprint: View {
-  let sample: Sample
+  let sample: SystemSnapshot
   let compact: Bool
   var body: some View {
     let ai = sample.ai
@@ -202,7 +210,7 @@ private struct Footprint: View {
 }
 
 private struct Groups: View {
-  let sample: Sample
+  let sample: SystemSnapshot
   let compact: Bool
   var body: some View {
     if sample.groups.isEmpty {
@@ -230,7 +238,7 @@ private struct Groups: View {
 
 struct Popover: View {
   let monitor: Monitor
-  unowned let status: StatusItem
+  unowned let status: StatusItemController
   @Environment(\.colorScheme) private var scheme
   var body: some View {
     let colors = Palette(dark: scheme == .dark)
@@ -243,26 +251,26 @@ struct Popover: View {
         }
       }
       Divider()
-      if let s = monitor.sample {
+      if let snapshot = monitor.sample {
         HStack {
-          Footprint(sample: s, compact: true)
+          Footprint(sample: snapshot, compact: true)
           VStack {
-            Text(s.rows.isEmpty ? "—" : String(s.groups.count)).font(.title2)
+            Text(snapshot.rows.isEmpty ? "—" : String(snapshot.groups.count)).font(.title2)
             Text(tr("count")).font(.caption)
           }
         }
-        RuntimeSummary(runtime: monitor.runtime, sample: s, compact: true)
+        RuntimeSummary(runtime: monitor.runtime, sample: snapshot, compact: true)
         Divider()
         HStack {
-          metric("CPU", percent(s.cpu))
-          metric(tr("ram"), s.used.map { percent(Double($0) / Double(s.total)) } ?? "—")
+          metric("CPU", percent(snapshot.cpu))
+          metric(tr("ram"), snapshot.used.map { percent(Double($0) / Double(snapshot.total)) } ?? "—")
           metric("GPU", "—")
-          metric(tr("battery"), percent(s.battery))
+          metric(tr("battery"), percent(snapshot.battery))
         }
         Divider()
         Text(tr("top").uppercased()).font(.caption.bold()).foregroundStyle(.secondary)
-        Groups(sample: s, compact: true)
-        if s.missing > 0 || s.rows.contains(where: { $0.memory == nil }) {
+        Groups(sample: snapshot, compact: true)
+        if snapshot.missing > 0 || snapshot.rows.contains(where: { $0.memory == nil }) {
           Label(tr("partialShort"), systemImage: "info.circle").font(.caption).foregroundStyle(
             .secondary
           ).help(tr("partial"))

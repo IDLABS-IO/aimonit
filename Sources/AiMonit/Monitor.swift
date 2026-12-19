@@ -24,27 +24,31 @@ private func initialPressure() -> String {
 // A cancelled synchronous system call can finish after a restart. Serialize
 // collection across loop generations and skip cancelled work waiting its turn.
 private actor Collector {
-  let read: @Sendable (Sample?) -> Sample
+  let read: @Sendable (SystemSnapshot?) -> SystemSnapshot
 
-  init(_ read: @escaping @Sendable (Sample?) -> Sample) { self.read = read }
+  init(_ read: @escaping @Sendable (SystemSnapshot?) -> SystemSnapshot) { self.read = read }
 
-  func snapshot(after previous: Sample?) -> Sample? {
+  func snapshot(after previous: SystemSnapshot?) -> SystemSnapshot? {
     guard !Task.isCancelled else { return nil }
     return read(previous)
   }
 }
 
+enum MenuBarIndicator: String, CaseIterable {
+  case memory, cpu, count, icon
+}
+
 @MainActor @Observable
 final class Monitor {
   let runtime: LocalRuntime
-  private(set) var history: [Reading] = []
-  private(set) var sample: Sample?
+  private(set) var history: [ResourceHistoryPoint] = []
+  private(set) var sample: SystemSnapshot?
   private(set) var pressure = "unavailable"
   @ObservationIgnored private var pressureSource: DispatchSourceMemoryPressure?
   private(set) var paused = false
   private(set) var sleeping = false
-  var indicator = UserDefaults.standard.string(forKey: "indicator") ?? "memory" {
-    didSet { UserDefaults.standard.set(indicator, forKey: "indicator") }
+  var indicator = MenuBarIndicator(rawValue: UserDefaults.standard.string(forKey: "indicator") ?? "") ?? .memory {
+    didSet { UserDefaults.standard.set(indicator.rawValue, forKey: "indicator") }
   }
   var interval = UserDefaults.standard.integer(forKey: "interval") == 5 ? 5 : 2 {
     didSet {
@@ -57,20 +61,20 @@ final class Monitor {
 
   init(
     client: OllamaClient = OllamaClient(),
-    collect: @escaping @Sendable (Sample?) -> Sample = Sampler.read
+    collect: @escaping @Sendable (SystemSnapshot?) -> SystemSnapshot = Sampler.read
   ) {
     runtime = LocalRuntime(client)
     collector = Collector(collect)
   }
 
-  func record(_ snapshot: Sample) {
+  func record(_ snapshot: SystemSnapshot) {
     // Drop discontinuities rather than drawing a line across a clock change or long stall.
     if let last = history.last {
       let delta = snapshot.date.timeIntervalSince(last.id)
       if delta <= 0 || delta > Double(interval * 3) { history.removeAll(keepingCapacity: true) }
     }
     sample = snapshot
-    history.append(Reading(snapshot, previous: history.last))
+    history.append(ResourceHistoryPoint(snapshot, previous: history.last))
     if history.count > 90 { history.removeFirst() }
   }
 
@@ -112,7 +116,7 @@ final class Monitor {
     history.removeAll(keepingCapacity: true)
     sample = nil
     loop = Task(priority: .utility) { [weak self, interval, collector] in
-      var previous: Sample?
+      var previous: SystemSnapshot?
       while !Task.isCancelled, self != nil {
         guard let snapshot = await collector.snapshot(after: previous),
           !Task.isCancelled, self != nil else { return }
@@ -121,5 +125,27 @@ final class Monitor {
         try? await Task.sleep(for: .seconds(interval))
       }
     }
+  }
+}
+
+struct ResourceHistoryPoint: Identifiable {
+  let id: Date
+  let ai: Double?
+  let cpu: Double?
+  let memory: Double?
+  let aiSeries: Date
+  let cpuSeries: Date
+  let memorySeries: Date
+
+  init(_ sample: SystemSnapshot, previous: Self? = nil) {
+    id = sample.date
+    let footprint = sample.ai.sum(\.memory)
+    ai = sample.total == 0 || footprint.partial ? nil : footprint.value.map { Double($0) / Double(sample.total) }
+    cpu = sample.cpu
+    memory = sample.total == 0 ? nil : sample.used.map { Double($0) / Double(sample.total) }
+    // A missing value ends only its own line, leaving other series continuous.
+    aiSeries = previous?.ai == nil ? id : previous?.aiSeries ?? id
+    cpuSeries = previous?.cpu == nil ? id : previous?.cpuSeries ?? id
+    memorySeries = previous?.memory == nil ? id : previous?.memorySeries ?? id
   }
 }

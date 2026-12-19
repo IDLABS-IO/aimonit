@@ -37,9 +37,15 @@ struct OllamaModel: Decodable, Identifiable, Sendable {
 }
 
 struct ModelDetails: Decodable, Sendable {
+  enum CodingKeys: String, CodingKey {
+    case family
+    case parameterSize = "parameter_size"
+    case quantizationLevel = "quantization_level"
+  }
+
   let family: String?
-  let parameter_size: String?
-  let quantization_level: String?
+  let parameterSize: String?
+  let quantizationLevel: String?
 }
 
 struct ModelInfo: Decodable, Sendable {
@@ -68,16 +74,26 @@ struct ModelInfo: Decodable, Sendable {
   }
 }
 
-struct Generation: Decodable, Sendable {
+struct OllamaGenerationResponse: Decodable, Sendable {
+  enum CodingKeys: String, CodingKey {
+    case done
+    case doneReason = "done_reason"
+    case inputTokens = "prompt_eval_count"
+    case outputTokens = "eval_count"
+    case promptDuration = "prompt_eval_duration"
+    case generationDuration = "eval_duration"
+    case totalDuration = "total_duration"
+  }
+
   let done: Bool
-  let done_reason: String?
-  let prompt_eval_count: UInt64?
-  let eval_count: UInt64?
-  let prompt_eval_duration: UInt64?
-  let eval_duration: UInt64?
-  let total_duration: UInt64?
+  let doneReason: String?
+  let inputTokens: UInt64?
+  let outputTokens: UInt64?
+  let promptDuration: UInt64?
+  let generationDuration: UInt64?
+  let totalDuration: UInt64?
   var tokensPerSecond: Double? {
-    guard done, let n = eval_count, let ns = eval_duration, ns > 0 else { return nil }
+    guard done, let n = outputTokens, let ns = generationDuration, ns > 0 else { return nil }
     return Double(n) * 1e9 / Double(ns)
   }
 }
@@ -109,10 +125,10 @@ struct OllamaClient: Sendable {
     config.urlCredentialStorage = nil
     config.connectionProxyDictionary = [:]
     config.timeoutIntervalForResource = 90
-    let session = URLSession(
-      configuration: config, delegate: LoopbackDelegate(), delegateQueue: nil)
+    let session = URLSession(configuration: config)
+    let delegate = LoopbackDelegate()
     send = { request in
-      let (data, response) = try await session.data(for: request)
+      let (data, response) = try await session.data(for: request, delegate: delegate)
       return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
   }
@@ -120,8 +136,9 @@ struct OllamaClient: Sendable {
   private func request<T: Decodable & Sendable>(
     _ endpoint: String, body: Data? = nil, timeout: Double = 3
   ) async throws -> T {
+    guard let base = URL(string: "http://localhost:11434/api/") else { throw OllamaFailure.invalid }
     var request = URLRequest(
-      url: URL(string: "http://localhost:11434/api/")!.appendingPathComponent(endpoint),
+      url: base.appendingPathComponent(endpoint),
       timeoutInterval: timeout)
     if let body {
       request.httpMethod = "POST"
@@ -135,16 +152,26 @@ struct OllamaClient: Sendable {
       guard status != 404 else { throw OllamaFailure.unsupported }
       guard (200..<300).contains(status) else { throw OllamaFailure.rejected }
       return try JSONDecoder().decode(T.self, from: data)
-    } catch is CancellationError { throw CancellationError() } catch let error as OllamaFailure {
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch let error as OllamaFailure {
       throw error
     } catch let error as URLError {
       if error.code == .cancelled { throw CancellationError() }
       throw error.code == .timedOut ? OllamaFailure.timeout : OllamaFailure.offline
-    } catch { throw OllamaFailure.invalid }
+    } catch {
+      throw OllamaFailure.invalid
+    }
   }
 
-  private struct Version: Decodable { let version: String }
-  private struct Inventory: Decodable { let models: [OllamaModel] }
+  private struct Version: Decodable {
+    let version: String
+  }
+
+  private struct Inventory: Decodable {
+    let models: [OllamaModel]
+  }
+
   func version() async throws -> String {
     let response: Version = try await request("version")
     guard !response.version.isEmpty else { throw OllamaFailure.invalid }
@@ -164,20 +191,32 @@ struct OllamaClient: Sendable {
     try await request("show", body: JSONEncoder().encode(["model": name]), timeout: 10)
   }
 
-  func generate(_ model: OllamaModel, unload: Bool) async throws -> Generation {
-    guard !model.remote else { throw OllamaFailure.localOnly }
-    var payload: [String: Any] = ["model": model.name, "stream": false]
-    if unload {
-      payload["keep_alive"] = 0
-      payload["prompt"] = ""
-    } else {
-      payload["prompt"] = "Count from one to five."
-      payload["options"] = ["num_predict": 16]
+  private struct GenerationRequest: Encodable {
+    struct Options: Encodable {
+      let predictionLimit = 16
+      enum CodingKeys: String, CodingKey { case predictionLimit = "num_predict" }
     }
-    let response: Generation = try await request(
-      "generate", body: JSONSerialization.data(withJSONObject: payload), timeout: unload ? 10 : 60)
+    let model: String
+    let prompt: String
+    let stream = false
+    let keepAlive: Int?
+    let options: Options?
+
+    enum CodingKeys: String, CodingKey {
+      case model, prompt, stream, options
+      case keepAlive = "keep_alive"
+    }
+  }
+
+  func generate(_ model: OllamaModel, unload: Bool) async throws -> OllamaGenerationResponse {
+    guard !model.remote else { throw OllamaFailure.localOnly }
+    let payload = GenerationRequest(
+      model: model.name, prompt: unload ? "" : "Count from one to five.",
+      keepAlive: unload ? 0 : nil, options: unload ? nil : .init())
+    let response: OllamaGenerationResponse = try await request(
+      "generate", body: JSONEncoder().encode(payload), timeout: unload ? 10 : 60)
     guard response.done,
-      unload || (response.done_reason != "load" && response.done_reason != "unload")
+      unload || (response.doneReason != "load" && response.doneReason != "unload")
     else { throw OllamaFailure.invalid }
     return response
   }

@@ -13,7 +13,7 @@ enum OllamaInstallation {
   }
 }
 
-func speed(_ metrics: Generation?) -> String {
+func speed(_ metrics: OllamaGenerationResponse?) -> String {
   guard let value = metrics?.tokensPerSecond else { return "—" }
   return value.formatted(.number.precision(.fractionLength(1))) + "\u{202F}" + tr("tokensSecond")
 }
@@ -23,15 +23,27 @@ func seconds(_ ns: UInt64?) -> String {
   return (Double(ns) / 1e9).formatted(.number.precision(.fractionLength(0...6))) + "\u{202F}s"
 }
 
+private extension RuntimeStatus {
+  var label: String {
+    switch self {
+    case .paused: tr("paused")
+    case .connecting: tr("connecting")
+    case .partial: tr("partialShort")
+    case .online: tr("online")
+    case .failed(let reason): tr(reason.rawValue)
+    }
+  }
+}
+
 struct RuntimeSummary: View {
   let runtime: LocalRuntime
-  let sample: Sample
+  let sample: SystemSnapshot
   let compact: Bool
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
       HStack {
         Text("Ollama").fontWeight(.medium)
-        Text(tr(runtime.status)).foregroundStyle(.secondary)
+        Text(runtime.status.label).foregroundStyle(.secondary)
         Spacer()
         Text(tr("loaded") + "  " + (runtime.loaded?.count.formatted() ?? "—"))
       }
@@ -67,7 +79,7 @@ struct LocalModels: View {
           VStack(alignment: .leading) {
             Text("Ollama" + (runtime.version.map { " · " + $0 } ?? "")).font(.headline)
             HStack {
-              Text(tr(runtime.status))
+              Text(runtime.status.label)
               if let date = runtime.updated {
                 Text(date.formatted(date: .omitted, time: .standard))
               }
@@ -80,22 +92,7 @@ struct LocalModels: View {
         }.padding().background(.secondary.opacity(0.09), in: .rect(cornerRadius: 10))
         if runtime.loaded == nil && runtime.installed == nil {
           if runtime.failure != nil {
-            let offline = runtime.failure == .offline
-            let missing = offline && installation == .unknown
-            ContentUnavailableView {
-              Label(tr(missing ? "notDetected" : "noRuntime"), systemImage: "network.slash")
-            } description: {
-              Text(tr(!offline ? "runtimeHelp" : missing ? "installHelp"
-                : installation == .app ? "startupHelp" : "cliHelp"))
-            } actions: {
-              if missing {
-                Link(tr("getOllama"), destination: URL(string: "https://ollama.com/download/mac")!)
-              }
-            }
-            .frame(maxWidth: .infinity)
-            .onChange(of: runtime.refreshing, initial: true) {
-              if !runtime.refreshing { installation = .detect() }
-            }
+            unavailableRuntime
           }
         } else {
           if let action = runtime.busy {
@@ -129,16 +126,16 @@ struct LocalModels: View {
                   session.name + " · " + session.start.formatted(date: .omitted, time: .standard)
                 ).bold()
                 HStack {
-                  Text(tr("input") + " " + (result.prompt_eval_count?.formatted() ?? "—"))
-                  Text(tr("output") + " " + (result.eval_count?.formatted() ?? "—"))
+                  Text(tr("input") + " " + (result.inputTokens?.formatted() ?? "—"))
+                  Text(tr("output") + " " + (result.outputTokens?.formatted() ?? "—"))
                   Spacer()
                   Text(speed(result)).foregroundStyle(.tint)
                 }
                 Text(
                   [
-                    tr("promptTime") + " " + seconds(result.prompt_eval_duration),
-                    tr("generation") + " " + seconds(result.eval_duration),
-                    tr("totalTime") + " " + seconds(result.total_duration),
+                    tr("promptTime") + " " + seconds(result.promptDuration),
+                    tr("generation") + " " + seconds(result.generationDuration),
+                    tr("totalTime") + " " + seconds(result.totalDuration),
                   ].joined(separator: " · ")
                 )
                 .foregroundStyle(.secondary)
@@ -165,6 +162,28 @@ struct LocalModels: View {
       Button(tr("cancel"), role: .cancel) {}
     } message: { model in
       Text(model.name + " · " + tr(operation == .unload ? "unloadHelp" : "testHelp"))
+    }
+  }
+
+  private var unavailableRuntime: some View {
+    let offline = runtime.failure == .offline
+    let missing = offline && installation == .unknown
+    let guidance: String
+    if !offline { guidance = "runtimeHelp" }
+    else if missing { guidance = "installHelp" }
+    else { guidance = installation == .app ? "startupHelp" : "cliHelp" }
+    return ContentUnavailableView {
+      Label(tr(missing ? "notDetected" : "noRuntime"), systemImage: "network.slash")
+    } description: {
+      Text(tr(guidance))
+    } actions: {
+      if missing {
+        Link(tr("getOllama"), destination: URL(string: "https://ollama.com/download/mac")!)
+      }
+    }
+    .frame(maxWidth: .infinity)
+    .onChange(of: runtime.refreshing, initial: true) {
+      if !runtime.refreshing { installation = .detect() }
     }
   }
 
@@ -195,8 +214,8 @@ struct LocalModels: View {
     let info = runtime.info[model.name]
     let details = info?.details
     let architecture: String? = info?.architecture ?? details?.family ?? model.details?.family
-    let parameters: String? = details?.parameter_size ?? model.details?.parameter_size
-    let quantization: String? = details?.quantization_level ?? model.details?.quantization_level
+    let parameters: String? = details?.parameterSize ?? model.details?.parameterSize
+    let quantization: String? = details?.quantizationLevel ?? model.details?.quantizationLevel
     let description = [architecture, parameters, quantization].compactMap { $0 }.joined(separator: " · ")
     return VStack(alignment: .leading, spacing: 7) {
       HStack {

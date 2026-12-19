@@ -21,7 +21,7 @@ private func fixture(_ body: String) -> OllamaClient {
   let m = try #require(models.first)
   #expect(m.name == "tiny:latest")
   #expect(m.size == 800 && m.vram == 700 && m.context == 4096)
-  #expect(m.details?.parameter_size == "1B" && m.details?.quantization_level == "Q4")
+  #expect(m.details?.parameterSize == "1B" && m.details?.quantizationLevel == "Q4")
   let metadata = try await fixture(show).show(m.name)
   #expect(metadata.architecture == "llama" && metadata.context == 8192)
   let sparse = try await fixture(inventory).models(loaded: false)
@@ -45,15 +45,15 @@ private func fixture(_ body: String) -> OllamaClient {
 }
 
 @Test func generationNanoseconds() throws {
-  let g = try JSONDecoder().decode(Generation.self, from: Data(metrics.utf8))
+  let g = try JSONDecoder().decode(OllamaGenerationResponse.self, from: Data(metrics.utf8))
   #expect(g.tokensPerSecond == 24)
-  #expect(g.prompt_eval_count == 7 && g.eval_count == 12)
-  #expect(g.prompt_eval_duration == 1_234_567 && g.total_duration == 700_000_000)
+  #expect(g.inputTokens == 7 && g.outputTokens == 12)
+  #expect(g.promptDuration == 1_234_567 && g.totalDuration == 700_000_000)
   for body in [
     #"{"done":true}"#, #"{"done":true,"eval_count":1,"eval_duration":0}"#,
     #"{"done":false,"eval_count":4,"eval_duration":1}"#,
   ] {
-    let missing = try JSONDecoder().decode(Generation.self, from: Data(body.utf8))
+    let missing = try JSONDecoder().decode(OllamaGenerationResponse.self, from: Data(body.utf8))
     #expect(missing.tokensPerSecond == nil)
   }
 }
@@ -132,7 +132,7 @@ private actor Requests {
       return response
     }
   ) { _ in
-    Sample(ticks: nil, cpu: nil, total: 100, used: 60, instant: 0, rows: [], groups: [], missing: 0)
+    SystemSnapshot(ticks: nil, cpu: nil, total: 100, used: 60, instant: 0, rows: [], groups: [], missing: 0)
   }
   monitor.restart()
   for _ in 0..<100 {
@@ -148,14 +148,14 @@ private actor Requests {
 @Test @MainActor func reportedMemoryNeverEntersFootprint() async throws {
   let r = LocalRuntime(fixture(loaded))
   r.accept(try await fixture(loaded).models(loaded: true), at: Date())
-  let process = TaskRow(
-    id: Identity(pid: 1, started: 1), name: "ollama", memory: 100, time: 0, standalone: true)
-  let s = Sample(
+  let process = ProcessSample(
+    id: ProcessIdentity(pid: 1, started: 1), name: "ollama", memory: 100, time: 0, standalone: true)
+  let s = SystemSnapshot(
     ticks: nil, cpu: nil, total: 1000, used: 500, instant: 0, rows: [process],
     groups: [process].groups, missing: 0)
   #expect(r.loaded?.first?.size == 800)
-  #expect(Reading(s).ai == 0.1)
-  #expect(Reading(s).memory == 0.5)
+  #expect(ResourceHistoryPoint(s).ai == 0.1)
+  #expect(ResourceHistoryPoint(s).memory == 0.5)
 }
 
 @Test @MainActor func cancellationDuringInference() async throws {
@@ -192,7 +192,7 @@ private actor Requests {
   r.start()
   defer { r.stop() }
   try await settle(r)
-  #expect(r.status == "partialShort" && r.loaded == nil && r.installed?.count == 2)
+  #expect(r.status == .partial && r.loaded == nil && r.installed?.count == 2)
 }
 
 @Test @MainActor func remoteMetadataBlocksGeneration() async throws {

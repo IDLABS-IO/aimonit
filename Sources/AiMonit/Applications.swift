@@ -7,7 +7,7 @@ import SwiftUI
 }()
 
 struct AppIcon: View {
-  let owner: Owner?
+  let owner: ProcessOwner?
   var body: some View {
     imageContent().frame(width: 22, height: 22).accessibilityHidden(true)
   }
@@ -27,7 +27,7 @@ struct AppIcon: View {
 }
 
 struct Applications: View {
-  let sample: Sample
+  let sample: SystemSnapshot
   @State private var search = ""
   @State private var raw = false
   var body: some View {
@@ -62,7 +62,7 @@ struct Applications: View {
       }
     }
   }
-  private func matches(_ row: TaskRow) -> Bool {
+  private func matches(_ row: ProcessSample) -> Bool {
     search.isEmpty || row.name.localizedCaseInsensitiveContains(search)
       || String(row.id.pid).contains(search)
   }
@@ -84,8 +84,8 @@ struct Headers: View {
 
 struct ProcessGroup: View {
   let name: String
-  let rows: [TaskRow]
-  let kind: Kind?
+  let rows: [ProcessSample]
+  let kind: WorkloadKind?
   var body: some View {
     DisclosureGroup {
       ForEach(rows) { row in

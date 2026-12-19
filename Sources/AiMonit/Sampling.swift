@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import IOKit.ps
 
-struct Ticks {
+struct CPUTicks {
   let busy: UInt64
   let idle: UInt64
 
@@ -14,19 +14,19 @@ struct Ticks {
   }
 }
 
-struct Identity: Hashable {
+struct ProcessIdentity: Hashable {
   let pid: Int32
   let started: UInt64
   func matches(readBack: UInt64?) -> Bool { started != 0 && readBack == started }
 }
 
-struct TaskRow: Identifiable {
-  let id: Identity
+struct ProcessSample: Identifiable {
+  let id: ProcessIdentity
   let name: String
   let memory: UInt64?
   let time: UInt64?
   var cpu: Double?
-  var owner: Owner?
+  var owner: ProcessOwner?
   var standalone = false
 
   func utilization(previous: Self, elapsed: UInt64, cores: Int) -> Double? {
@@ -39,15 +39,15 @@ struct TaskRow: Identifiable {
   }
 }
 
-enum Kind: String {
+enum WorkloadKind: String {
   case local, cloud, hybrid
 }
 
-struct Signature: Hashable {
+struct WorkloadSignature: Hashable {
   let name: String
-  let kind: Kind
+  let kind: WorkloadKind
 
-  static let registry: [Signature] = [
+  static let registry: [WorkloadSignature] = [
     .init(name: "Ollama", kind: .local), .init(name: "LM Studio", kind: .local),
     .init(name: "Claude", kind: .cloud), .init(name: "Claude Code", kind: .cloud),
     .init(name: "Codex", kind: .cloud), .init(name: "ChatGPT", kind: .cloud),
@@ -74,9 +74,9 @@ struct Signature: Hashable {
   }
 }
 
-struct Group: Identifiable {
-  let id: Signature
-  let rows: [TaskRow]
+struct AIWorkload: Identifiable {
+  let id: WorkloadSignature
+  let rows: [ProcessSample]
   var memory: UInt64? { rows.sum(\.memory).value }
   var cpu: Double? { rows.sum(\.cpu).value }
 }
@@ -86,8 +86,8 @@ struct ProcessTotal<Value> {
   let partial: Bool
 }
 
-extension Array where Element == TaskRow {
-  func sum<T: AdditiveArithmetic>(_ key: KeyPath<TaskRow, T?>) -> ProcessTotal<T> {
+extension Array where Element == ProcessSample {
+  func sum<T: AdditiveArithmetic>(_ key: KeyPath<ProcessSample, T?>) -> ProcessTotal<T> {
     var total = T.zero
     var measured = 0
     for row in self {
@@ -99,32 +99,32 @@ extension Array where Element == TaskRow {
     return ProcessTotal(value: measured == 0 ? nil : total, partial: measured > 0 && measured < count)
   }
 
-  var groups: [Group] {
-    var result: [Signature: [TaskRow]] = [:]
+  var groups: [AIWorkload] {
+    var result: [WorkloadSignature: [ProcessSample]] = [:]
     for row in self {
       if let signature = row.signature {
         result[signature, default: []].append(row)
       }
     }
-    return result.map { Group(id: $0.key, rows: $0.value) }
+    return result.map { AIWorkload(id: $0.key, rows: $0.value) }
       .sorted { ($0.memory ?? 0) > ($1.memory ?? 0) }
   }
 }
 
-struct Sample {
+struct SystemSnapshot {
   var date = Date()
   var applications: [ApplicationGroup] = []
   var swap: UInt64?
   var battery: Double? = nil
-  let ticks: Ticks?
+  let ticks: CPUTicks?
   let cpu: Double?
   let total: UInt64
   let used: UInt64?
   let instant: UInt64
-  let rows: [TaskRow]
-  let groups: [Group]
+  let rows: [ProcessSample]
+  let groups: [AIWorkload]
   let missing: Int
-  var ai: [TaskRow] { groups.flatMap(\.rows) }
+  var ai: [ProcessSample] { groups.flatMap(\.rows) }
 
   static func usage(total: UInt64, free: UInt64, inactive: UInt64) -> UInt64? {
     guard free <= total, inactive <= total - free else { return nil }
@@ -133,7 +133,7 @@ struct Sample {
 }
 
 enum Sampler {
-  static func read(previous: Sample?) -> Sample {
+  static func read(previous: SystemSnapshot?) -> SystemSnapshot {
     let host = mach_host_self()
     defer { mach_port_deallocate(mach_task_self_, host) }
     var stats = host_cpu_load_info()
@@ -146,7 +146,7 @@ enum Sampler {
     let (user, system, idle, nice) = stats.cpu_ticks
     let ticks =
       status == KERN_SUCCESS
-      ? Ticks(busy: UInt64(user) + UInt64(system) + UInt64(nice), idle: UInt64(idle)) : nil
+      ? CPUTicks(busy: UInt64(user) + UInt64(system) + UInt64(nice), idle: UInt64(idle)) : nil
     var vm = vm_statistics64()
     count = mach_msg_type_number_t(MemoryLayout.size(ofValue: vm) / 4)
     let ok = withUnsafeMutablePointer(to: &vm) {
@@ -158,7 +158,7 @@ enum Sampler {
     let page = UInt64(getpagesize())
     let used =
       ok == KERN_SUCCESS
-      ? Sample.usage(
+      ? SystemSnapshot.usage(
         total: total,
         free: UInt64(vm.free_count) * page, inactive: UInt64(vm.inactive_count) * page) : nil
     let now = mach_absolute_time()
@@ -167,7 +167,7 @@ enum Sampler {
     var pids = [Int32](repeating: 0, count: max(1024, Int(proc_listallpids(nil, 0)) + 256))
     let n = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
     var missing = n <= 0 || n >= pids.count ? 1 : 0
-    var rows: [TaskRow] = []
+    var rows: [ProcessSample] = []
     var reader = ProcessReader(previous: previous?.rows ?? [])
     var seen = Set<Int32>()
     for pid in pids.prefix(max(0, Int(n))) where pid > 0 {
@@ -185,7 +185,7 @@ enum Sampler {
     var swap = xsw_usage()
     var size = MemoryLayout.size(ofValue: swap)
     let swapOK = sysctlbyname("vm.swapusage", &swap, &size, nil, 0) == 0
-    return Sample(
+    return SystemSnapshot(
       applications: ApplicationGroup.collect(rows), swap: swapOK ? swap.xsu_used : nil,
       battery: batteryLevel(), ticks: ticks,
       cpu: previous?.ticks.flatMap { ticks?.utilization(since: $0) },

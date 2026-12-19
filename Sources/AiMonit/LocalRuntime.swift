@@ -8,15 +8,20 @@ struct ModelEvent: Identifiable {
   let loaded: Bool
 }
 
-struct Inference: Identifiable {
+struct InferenceSession: Identifiable {
   let id = UUID()
   let name: String
   let start: Date
   var end: Date?
-  var result: Generation?
+  var result: OllamaGenerationResponse?
 }
 
 enum ModelAction: String { case inspect, test, unload }
+
+enum RuntimeStatus: Equatable {
+  case paused, connecting, partial, online
+  case failed(OllamaFailure)
+}
 
 @MainActor @Observable final class LocalRuntime {
   private(set) var excludedRemote = false
@@ -29,8 +34,8 @@ enum ModelAction: String { case inspect, test, unload }
   private(set) var actionError: OllamaFailure?
   private(set) var info: [String: ModelInfo] = [:]
   private(set) var events: [ModelEvent] = []
-  private(set) var sessions: [Inference] = []
-  private(set) var active: Inference?
+  private(set) var sessions: [InferenceSession] = []
+  private(set) var active: InferenceSession?
   private(set) var busy: ModelAction?
   private(set) var refreshing = false
   private(set) var stopped = true
@@ -39,12 +44,12 @@ enum ModelAction: String { case inspect, test, unload }
   private let client: OllamaClient
   init(_ client: OllamaClient) { self.client = client }
 
-  var status: String {
-    if stopped { return "paused" }
+  var status: RuntimeStatus {
+    if stopped { return .paused }
     if loaded != nil || installed != nil || version != nil {
-      return loaded == nil || installed == nil ? "partialShort" : "online"
+      return loaded == nil || installed == nil ? .partial : .online
     }
-    return failure?.rawValue ?? "connecting"
+    return failure.map(RuntimeStatus.failed) ?? .connecting
   }
 
   // One read loop and at most one explicitly requested operation. No network
@@ -170,7 +175,7 @@ enum ModelAction: String { case inspect, test, unload }
             guard self?.loaded?.contains(where: { $0.name == name }) == true else {
               throw OllamaFailure.unsupported
             }
-            self?.active = Inference(name: name, start: Date())
+            self?.active = InferenceSession(name: name, start: Date())
           }
         }
         if operation != .inspect {

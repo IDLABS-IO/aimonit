@@ -1,28 +1,5 @@
 import SwiftUI
 
-func tr(_ key: String) -> String {
-  let bundle: Bundle = Bundle.main.bundleURL.pathExtension == "app" ? .main : .module
-  return bundle.localizedString(forKey: key, value: nil, table: nil)
-}
-
-func bytes(_ value: UInt64?) -> String {
-  guard let value else { return "—" }
-  return value.formatted(.byteCount(style: .memory, allowedUnits: [.kb, .mb, .gb, .tb]))
-}
-
-func percent(_ value: Double?) -> String {
-  value?.formatted(.percent.precision(.fractionLength(1))) ?? "—"
-}
-
-func bytes(_ total: ProcessTotal<UInt64>, estimated: Bool = false) -> String {
-  guard let value = total.value else { return "—" }
-  return (estimated ? "≈ " : "") + (total.partial ? "≥ " : "") + bytes(value)
-}
-
-func percent(_ total: ProcessTotal<Double>) -> String {
-  (total.partial ? "≥ " : "") + percent(total.value)
-}
-
 final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
@@ -30,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
   @State private var monitor: Monitor
   @AppStorage("appearance") var appearance = "auto"
-  private let status: StatusItem
+  private let status: StatusItemController
   static func apply(_ value: String) {
     NSApp.appearance =
       value == "auto" ? nil : NSAppearance(named: value == "dark" ? .darkAqua : .aqua)
@@ -47,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated { state?.sleep(sleeping) }
       }
     }
-    status = StatusItem(state)
+    status = StatusItemController(state)
     state.restart()
   }
 
@@ -69,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           ForEach([2, 5], id: \.self) { Text($0.formatted() + "\u{202F}s").tag($0) }
         }
         Picker(tr("indicator"), selection: Bindable(monitor).indicator) {
-          ForEach(["memory", "cpu", "count", "icon"], id: \.self) { Text(tr($0)).tag($0) }
+          ForEach(MenuBarIndicator.allCases, id: \.self) { Text(tr($0.rawValue)).tag($0) }
         }
         Picker(tr("appearance"), selection: $appearance) {
           ForEach(["auto", "light", "dark"], id: \.self) { Text(tr($0)).tag($0) }
@@ -85,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 // views while the window is closed, leaving the shared sampler running.
 private struct MainContent: View {
   let monitor: Monitor
-  let status: StatusItem
+  let status: StatusItemController
   @State private var visible = true
 
   var body: some View {

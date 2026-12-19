@@ -1,33 +1,11 @@
 import Charts
 import SwiftUI
 
-struct Reading: Identifiable {
-  let id: Date
-  let ai: Double?
-  let cpu: Double?
-  let memory: Double?
-  let aiSeries: Date
-  let cpuSeries: Date
-  let memorySeries: Date
-
-  init(_ sample: Sample, previous: Self? = nil) {
-    id = sample.date
-    let footprint = sample.ai.sum(\.memory)
-    ai = sample.total == 0 || footprint.partial ? nil : footprint.value.map { Double($0) / Double(sample.total) }
-    cpu = sample.cpu
-    memory = sample.total == 0 ? nil : sample.used.map { Double($0) / Double(sample.total) }
-    // A missing value ends only its own line, leaving other series continuous.
-    aiSeries = previous?.ai == nil ? id : previous?.aiSeries ?? id
-    cpuSeries = previous?.cpu == nil ? id : previous?.cpuSeries ?? id
-    memorySeries = previous?.memory == nil ? id : previous?.memorySeries ?? id
-  }
-}
-
 struct Activity: View {
   let runtime: LocalRuntime
   let pressure: String
-  let history: [Reading]
-  let sample: Sample
+  let history: [ResourceHistoryPoint]
+  let sample: SystemSnapshot
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack {
@@ -119,10 +97,10 @@ struct Activity: View {
         let result = session.result
       {
         HStack {
-          Text(tr("input") + " " + (result.prompt_eval_count?.formatted() ?? "—"))
-          Text(tr("output") + " " + (result.eval_count?.formatted() ?? "—"))
+          Text(tr("input") + " " + (result.inputTokens?.formatted() ?? "—"))
+          Text(tr("output") + " " + (result.outputTokens?.formatted() ?? "—"))
           Spacer()
-          Text(seconds(result.eval_duration) + " · " + speed(result))
+          Text(seconds(result.generationDuration) + " · " + speed(result))
         }.font(.caption).monospacedDigit()
       }
       HStack {
