@@ -21,6 +21,19 @@ private func initialPressure() -> String {
   return pressureLabel(level)
 }
 
+// A cancelled synchronous system call can finish after a restart. Serialize
+// collection across loop generations and skip cancelled work waiting its turn.
+private actor Collector {
+  let read: @Sendable (Sample?) -> Sample
+
+  init(_ read: @escaping @Sendable (Sample?) -> Sample) { self.read = read }
+
+  func snapshot(after previous: Sample?) -> Sample? {
+    guard !Task.isCancelled else { return nil }
+    return read(previous)
+  }
+}
+
 @MainActor @Observable
 final class Monitor {
   let runtime: LocalRuntime
@@ -40,14 +53,14 @@ final class Monitor {
     }
   }
   @ObservationIgnored private var loop: Task<Void, Never>?
-  private let collect: @Sendable (Sample?) -> Sample
+  private let collector: Collector
 
   init(
     client: OllamaClient = OllamaClient(),
     collect: @escaping @Sendable (Sample?) -> Sample = Sampler.read
   ) {
     runtime = LocalRuntime(client)
-    self.collect = collect
+    collector = Collector(collect)
   }
 
   func record(_ snapshot: Sample) {
@@ -57,7 +70,7 @@ final class Monitor {
       if delta <= 0 || delta > Double(interval * 3) { history.removeAll(keepingCapacity: true) }
     }
     sample = snapshot
-    history.append(Reading(snapshot))
+    history.append(Reading(snapshot, previous: history.last))
     if history.count > 90 { history.removeFirst() }
   }
 
@@ -98,13 +111,11 @@ final class Monitor {
     source.activate()
     history.removeAll(keepingCapacity: true)
     sample = nil
-    loop = Task { [weak self, interval, collect] in
+    loop = Task(priority: .utility) { [weak self, interval, collector] in
       var previous: Sample?
-      while !Task.isCancelled {
-        let snapshot = await Task.detached(priority: .utility) { [previous] in
-          collect(previous)
-        }.value
-        guard !Task.isCancelled, self != nil else { return }
+      while !Task.isCancelled, self != nil {
+        guard let snapshot = await collector.snapshot(after: previous),
+          !Task.isCancelled, self != nil else { return }
         self?.record(snapshot)
         previous = snapshot
         try? await Task.sleep(for: .seconds(interval))

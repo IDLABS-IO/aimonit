@@ -38,7 +38,7 @@ struct RuntimeSummary: View {
       HStack {
         if compact {
           let local = sample.groups.filter { $0.id.kind == .local }.flatMap(\.rows).sum(\.memory)
-          Text(tr("localAI") + (local == nil ? " —" : " ≈ " + bytes(local)))
+          Text(tr("localAI") + (" " + bytes(local, estimated: true)))
         }
         Spacer(minLength: 0)
         if let active = runtime.active {

@@ -25,7 +25,7 @@ struct Owner: Hashable {
     case "com.openai.codex.helper": return nil
     default:
       // Avoid treating unrelated apps containing a similarly named tool as AI.
-      guard !["codex", "chatgpt", "claude", "cursor"].contains(name.lowercased()) else {
+      guard !["codex", "chatgpt", "claude", "cursor", "ollama"].contains(name.lowercased()) else {
         return nil
       }
       return Signature.match(name)
@@ -60,7 +60,7 @@ struct ApplicationGroup: Identifiable {
       guard let first = members.first else { return nil }
       return Self(
         id: key, name: first.signature?.name ?? first.owner?.name ?? first.name, rows: members,
-        memory: members.sum(\.memory))
+        memory: members.sum(\.memory).value)
     }.sorted { ($0.memory ?? 0) > ($1.memory ?? 0) }
   }
 }

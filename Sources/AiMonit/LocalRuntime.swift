@@ -40,6 +40,7 @@ enum ModelAction: String { case inspect, test, unload }
   init(_ client: OllamaClient) { self.client = client }
 
   var status: String {
+    if stopped { return "paused" }
     if loaded != nil || installed != nil || version != nil {
       return loaded == nil || installed == nil ? "partialShort" : "online"
     }
@@ -69,14 +70,14 @@ enum ModelAction: String { case inspect, test, unload }
     failure = nil
     actionError = nil
     info.removeAll()
-    events.removeAll()
-    sessions.removeAll()
+    // Completed observations survive baseline resets. Never infer transitions across gaps.
     refresh()
   }
 
   func refresh() {
     guard !stopped else { return }
     polling?.cancel()
+    refreshing = true
     polling = Task { [weak self, client] in
       var retry = 5
       var inventoryDue = ContinuousClock.now
@@ -147,6 +148,10 @@ enum ModelAction: String { case inspect, test, unload }
   func perform(_ operation: ModelAction, model: OllamaModel) {
     guard !stopped, busy == nil, !model.remote else { return }
     let name = model.name
+    guard operation == .inspect || info[name]?.remote != true else {
+      actionError = .localOnly
+      return
+    }
     guard
       operation == .inspect || loaded?.contains(where: { $0.name == name && !$0.remote }) == true
     else { return }
@@ -161,6 +166,9 @@ enum ModelAction: String { case inspect, test, unload }
           if operation == .test {
             guard !metadata.remote, metadata.architecture != nil else {
               throw OllamaFailure.localOnly
+            }
+            guard self?.loaded?.contains(where: { $0.name == name }) == true else {
+              throw OllamaFailure.unsupported
             }
             self?.active = Inference(name: name, start: Date())
           }

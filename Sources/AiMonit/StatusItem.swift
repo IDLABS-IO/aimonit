@@ -74,7 +74,7 @@ import SwiftUI
       switch mode {
       case "cpu": value = percent(s.ai.sum(\.cpu))
       case "count": value = s.rows.isEmpty ? "—" : String(s.groups.count)
-      default: value = s.ai.sum(\.memory).map { "≈" + bytes($0) } ?? "—"
+      default: value = bytes(s.ai.sum(\.memory), estimated: true)
       }
       let title = " AI " + value
       if button?.title != title { button?.title = title }

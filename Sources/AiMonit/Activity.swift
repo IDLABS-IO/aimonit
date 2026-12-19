@@ -6,11 +6,20 @@ struct Reading: Identifiable {
   let ai: Double?
   let cpu: Double?
   let memory: Double?
-  init(_ sample: Sample) {
+  let aiSeries: Date
+  let cpuSeries: Date
+  let memorySeries: Date
+
+  init(_ sample: Sample, previous: Self? = nil) {
     id = sample.date
-    ai = sample.ai.sum(\.memory).map { Double($0) / Double(sample.total) }
+    let footprint = sample.ai.sum(\.memory)
+    ai = sample.total == 0 || footprint.partial ? nil : footprint.value.map { Double($0) / Double(sample.total) }
     cpu = sample.cpu
-    memory = sample.used.map { Double($0) / Double(sample.total) }
+    memory = sample.total == 0 ? nil : sample.used.map { Double($0) / Double(sample.total) }
+    // A missing value ends only its own line, leaving other series continuous.
+    aiSeries = previous?.ai == nil ? id : previous?.aiSeries ?? id
+    cpuSeries = previous?.cpu == nil ? id : previous?.cpuSeries ?? id
+    memorySeries = previous?.memory == nil ? id : previous?.memorySeries ?? id
   }
 }
 
@@ -32,13 +41,14 @@ struct Activity: View {
       }.monospacedDigit().font(.callout.weight(.medium))
       let start = min(history.first?.id ?? sample.date, sample.date.addingTimeInterval(-60))
       let sessions = runtime.sessions + [runtime.active].compactMap { $0 }
+      let upper = max(1, history.compactMap(\.ai).max() ?? 1)
       Chart {
         ForEach(sessions) { session in
           if session.start <= sample.date && (session.end ?? sample.date) >= start {
             RectangleMark(
               xStart: .value("Start", max(start, session.start)),
               xEnd: .value("End", min(session.end ?? sample.date, sample.date)),
-              yStart: .value("Low", 0.0), yEnd: .value("High", 1.0)
+              yStart: .value("Low", 0.0), yEnd: .value("High", upper)
             )
             .foregroundStyle(Color.mint.opacity(0.2)).accessibilityLabel(session.name)
             RuleMark(x: .value("Time", max(session.start, start))).foregroundStyle(
@@ -59,32 +69,32 @@ struct Activity: View {
           if let ai = point.ai {
             LineMark(
               x: .value("Time", point.id), y: .value(tr("memory"), ai),
-              series: .value("Metric", "AI")
+              series: .value("Metric", "AI-\(point.aiSeries.timeIntervalSinceReferenceDate)")
             )
             .foregroundStyle(Color.teal).lineStyle(StrokeStyle(lineWidth: 1.6, dash: [4, 2]))
           }
           if let memory = point.memory {
             LineMark(
               x: .value("Time", point.id), y: .value(tr("ram"), memory),
-              series: .value("Metric", "RAM")
+              series: .value("Metric", "RAM-\(point.memorySeries.timeIntervalSinceReferenceDate)")
             )
             .foregroundStyle(Color.secondary)
           }
           if let cpu = point.cpu {
             LineMark(
-              x: .value("Time", point.id), y: .value("CPU", cpu), series: .value("Metric", "CPU")
+              x: .value("Time", point.id), y: .value("CPU", cpu), series: .value("Metric", "CPU-\(point.cpuSeries.timeIntervalSinceReferenceDate)")
             )
             .foregroundStyle(.tint)
           }
         }
       }
-      .chartYScale(domain: 0...1)
+      .chartYScale(domain: 0...upper)
       .chartXScale(
         domain: min(
           history.first?.id ?? sample.date, sample.date.addingTimeInterval(-60))...sample.date
       )
       .chartYAxis {
-        AxisMarks(values: [0.0, 0.5, 1.0]) { _ in
+        AxisMarks(values: [0.0, upper / 2, upper]) { _ in
           AxisGridLine()
           AxisValueLabel(format: FloatingPointFormatStyle<Double>.Percent.percent)
         }

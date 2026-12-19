@@ -152,8 +152,12 @@ struct OllamaClient: Sendable {
   }
   func models(loaded: Bool) async throws -> [OllamaModel] {
     let inventory: Inventory = try await request(loaded ? "ps" : "tags")
+    // Conflicting records must never let a local-looking duplicate win.
+    let remoteNames = Set(inventory.models.filter(\.remote).map(\.name))
     var seen = Set<String>()
-    return inventory.models.filter { seen.insert($0.name).inserted }
+    return inventory.models.filter {
+      ($0.remote || !remoteNames.contains($0.name)) && seen.insert($0.name).inserted
+    }
   }
 
   func show(_ name: String) async throws -> ModelInfo {

@@ -30,10 +30,12 @@ struct TaskRow: Identifiable {
   var standalone = false
 
   func utilization(previous: Self, elapsed: UInt64, cores: Int) -> Double? {
-    guard previous.id == id, elapsed > 0, cores > 0,
+    guard id.started != 0, previous.id == id, elapsed > 0, cores > 0,
       let time, let before = previous.time, time >= before
     else { return nil }
-    return min(1, Double(time - before) / Double(elapsed) / Double(cores))
+    // Both proc_pid_rusage times and mach_absolute_time use Mach ticks.
+    let fraction = Double(time - before) / Double(elapsed) / Double(cores)
+    return fraction <= 1 ? fraction : nil
   }
 }
 
@@ -75,14 +77,26 @@ struct Signature: Hashable {
 struct Group: Identifiable {
   let id: Signature
   let rows: [TaskRow]
-  var memory: UInt64? { rows.sum(\.memory) }
-  var cpu: Double? { rows.sum(\.cpu) }
+  var memory: UInt64? { rows.sum(\.memory).value }
+  var cpu: Double? { rows.sum(\.cpu).value }
+}
+
+struct ProcessTotal<Value> {
+  let value: Value?
+  let partial: Bool
 }
 
 extension Array where Element == TaskRow {
-  func sum<T: AdditiveArithmetic>(_ key: KeyPath<TaskRow, T?>) -> T? {
-    let values = compactMap { $0[keyPath: key] }
-    return values.isEmpty ? nil : values.reduce(.zero, +)
+  func sum<T: AdditiveArithmetic>(_ key: KeyPath<TaskRow, T?>) -> ProcessTotal<T> {
+    var total = T.zero
+    var measured = 0
+    for row in self {
+      if let value = row[keyPath: key] {
+        total += value
+        measured += 1
+      }
+    }
+    return ProcessTotal(value: measured == 0 ? nil : total, partial: measured > 0 && measured < count)
   }
 
   var groups: [Group] {
@@ -157,6 +171,7 @@ enum Sampler {
     var reader = ProcessReader(previous: previous?.rows ?? [])
     var seen = Set<Int32>()
     for pid in pids.prefix(max(0, Int(n))) where pid > 0 {
+      if Task.isCancelled { break }
       guard seen.insert(pid).inserted, var row = reader.read(pid, previous: old[pid]) else {
         missing += 1
         continue

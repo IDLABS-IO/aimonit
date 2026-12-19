@@ -171,28 +171,28 @@ private struct Footprint: View {
     VStack(alignment: .leading, spacing: 10) {
       Text(tr("memory").uppercased()).font(.caption.bold()).foregroundStyle(.secondary)
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(memory == nil ? "—" : "≈ " + bytes(memory)).font(
+        Text(bytes(memory, estimated: true)).font(
           .system(size: compact ? 24 : 32, weight: .semibold))
-        if let memory, sample.total > 0 {
-          Text(percent(Double(memory) / Double(sample.total))).font(.callout).foregroundStyle(
+        if let value = memory.value, sample.total > 0 {
+          Text((memory.partial ? "≥ " : "") + percent(Double(value) / Double(sample.total))).font(.callout).foregroundStyle(
             .secondary)
         }
       }
-      if let memory {
+      if let memory = memory.value, sample.total > 0 {
         GeometryReader { geo in
           let scale = geo.size.width / CGFloat(max(sample.total, memory))
           ZStack(alignment: .leading) {
             Capsule().fill(.secondary.opacity(0.2))
             HStack(spacing: 0) {
-              Rectangle().fill(.tint).frame(width: CGFloat(local ?? 0) * scale)
-              Rectangle().fill(.tint.opacity(0.55)).frame(width: CGFloat(other ?? 0) * scale)
+              Rectangle().fill(.tint).frame(width: CGFloat(local.value ?? 0) * scale)
+              Rectangle().fill(.tint.opacity(0.55)).frame(width: CGFloat(other.value ?? 0) * scale)
             }.clipShape(Capsule())
           }
         }.frame(height: 6).accessibilityHidden(true)
         if !compact {
           HStack {
-            Text(tr("local") + (local == nil ? " —" : " ≈ " + bytes(local))).foregroundStyle(.tint)
-            Text(tr("connected") + (other == nil ? " —" : " ≈ " + bytes(other)))
+            Text(tr("local") + (" " + bytes(local, estimated: true))).foregroundStyle(.tint)
+            Text(tr("connected") + (" " + bytes(other, estimated: true)))
           }.font(.caption)
         }
       }
@@ -220,7 +220,7 @@ private struct Groups: View {
             Spacer()
             Text(tr(group.id.kind.rawValue)).foregroundStyle(.secondary)
 
-            Text(bytes(group.memory)).frame(width: 90, alignment: .trailing)
+            Text(bytes(group.rows.sum(\.memory))).frame(width: 90, alignment: .trailing)
           }.monospacedDigit().accessibilityElement(children: .combine)
         }
       }

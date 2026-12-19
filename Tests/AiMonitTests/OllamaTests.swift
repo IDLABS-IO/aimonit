@@ -114,6 +114,10 @@ private actor Requests {
   #expect(r.events.last?.loaded == false)
   r.accept([model], at: Date())
   #expect(r.events.last?.loaded == true)
+  let events = r.events.map(\.id)
+  r.start()
+  try await settle(r)
+  #expect(r.sessions.count == 1 && r.events.map(\.id) == events)
   r.stop()
   r.perform(.test, model: model)
   #expect(r.busy == nil)
@@ -212,4 +216,38 @@ private actor Requests {
   try await settle(r)
   #expect(r.actionError == .localOnly)
   #expect(await requests.generates.isEmpty)
+}
+
+@Test func conflictingRemoteIdentity() async throws {
+  let response = #"{"models":[{"name":"tiny"},{"name":"tiny","remote_host":"example.invalid"}]}"#
+  let models = try await fixture(response).models(loaded:true)
+  #expect(models.count == 1 && models.first?.remote == true)
+}
+
+@Test @MainActor func disconnectAndRefresh() async throws {
+  actor Server {
+    var online = true
+    func toggle() { online.toggle() }
+  }
+  let server = Server()
+  let requests = Requests()
+  let runtime = LocalRuntime(OllamaClient { request in
+    guard await server.online else { throw URLError(.cannotConnectToHost) }
+    return try await requests.respond(request)
+  })
+  runtime.start()
+  defer { runtime.stop() }
+  try await settle(runtime)
+  runtime.accept([],at:Date())
+  await server.toggle()
+  runtime.refresh()
+  let deadline = ContinuousClock.now.advanced(by:.seconds(2))
+  while runtime.refreshing && .now < deadline { await Task.yield() }
+  #expect(runtime.failure == .offline && runtime.loaded == nil && runtime.installed == nil)
+  #expect(runtime.version == nil && runtime.updated == nil)
+  await server.toggle()
+  runtime.refresh()
+  try await settle(runtime)
+  #expect(runtime.loaded?.count == 1 && runtime.failure == nil)
+  #expect(runtime.events.map(\.loaded) == [false])
 }

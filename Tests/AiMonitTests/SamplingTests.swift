@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import AiMonit
@@ -65,7 +66,7 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
   #expect(Signature.match("mlx_lm.server")?.kind == .local)
   #expect(Signature.match("Claude")?.name == "Claude")
   #expect(Signature.match("python") == nil)
-  #expect([TaskRow]().sum(\.memory) == nil)
+  #expect([TaskRow]().sum(\.memory).value == nil)
 }
 
 @Test func nestedElectronOwnership() throws {
@@ -182,4 +183,63 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
   #expect(pressureLabel(4) == "critical")
   #expect(pressureLabel(0) == "unavailable")
   #expect(pressureLabel(8) == "unavailable")
+}
+
+@Test func coverageAndZero() {
+  var measured = row(1, "codex")
+  measured.cpu = 0
+  let unknown = row(2, "codex")
+  #expect([measured].sum(\.cpu).value == 0)
+  #expect(![measured].sum(\.cpu).partial)
+  #expect([unknown].sum(\.cpu).value == nil)
+  #expect([measured, unknown].sum(\.cpu).partial)
+  let memory = [measured, unknown].sum(\.memory)
+  #expect(memory.partial && memory.value == 50)
+  #expect(bytes(memory).contains("≥"))
+}
+
+@Test func invalidCPUAndAmbiguousNames() {
+  let old = row(1, "codex")
+  #expect(row(1, "codex", time: 9).utilization(previous: old, elapsed: 1, cores: 1) == nil)
+  #expect(row(1, "codex", time: 20).utilization(previous: old, elapsed: 1, cores: 1) == nil)
+  #expect(old.utilization(previous: old, elapsed: 1, cores: 0) == nil)
+  #expect(Owner(path: "/Applications/Ollama.app", identifier: "org.example.other").signature == nil)
+  for name in ["node","python","zsh","swiftc"] { #expect(row(1,name).signature == nil) }
+}
+
+@Test func chartGapsAndOvercommit() {
+  let rows = [row(1,"codex")]
+  func point(_ rows: [TaskRow], _ time: Double, after previous: Reading? = nil) -> Reading {
+    Reading(Sample(date: Date(timeIntervalSince1970: time), ticks:nil,cpu:0.1,total:40,used:20,instant:0,rows:rows,groups:rows.groups,missing:0), previous: previous)
+  }
+  let first = point(rows,1)
+  let gap = point(rows + [row(2,"codex")],2,after:first)
+  let last = point(rows,3,after:gap)
+  #expect(first.ai == 1.25 && gap.ai == nil)
+  #expect(first.aiSeries != last.aiSeries && first.cpuSeries == last.cpuSeries)
+}
+
+@Test @MainActor func inFlightRestart() async throws {
+  let gate = DispatchSemaphore(value: 0)
+  let (events, continuation) = AsyncStream<String>.makeStream()
+  let monitor = Monitor(client: OllamaClient { _ in throw OllamaFailure.offline }) { previous in
+    continuation.yield("begin")
+    if gate.wait(timeout:.now() + 3) == .timedOut { Issue.record("Collector timed out") }
+    continuation.yield("end")
+    return Sample(ticks:nil,cpu:previous == nil ? nil : 1,total:1,used:1,instant:Task.isCancelled ? 1 : 2,rows:[],groups:[],missing:0)
+  }
+  var iterator = events.makeAsyncIterator()
+  monitor.restart()
+  #expect(await iterator.next() == "begin")
+  monitor.interval = 5
+  monitor.sleep(true)
+  monitor.sleep(false)
+  gate.signal()
+  gate.signal()
+  for expected in ["end","begin","end"] { #expect(await iterator.next() == expected) }
+  let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+  while monitor.sample == nil && .now < deadline { await Task.yield() }
+  monitor.toggle()
+  #expect(monitor.history.count == 1 && monitor.sample?.instant == 2)
+  #expect(monitor.sample?.cpu == nil)
 }

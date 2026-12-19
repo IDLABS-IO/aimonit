@@ -14,6 +14,15 @@ func percent(_ value: Double?) -> String {
   value?.formatted(.percent.precision(.fractionLength(1))) ?? "—"
 }
 
+func bytes(_ total: ProcessTotal<UInt64>, estimated: Bool = false) -> String {
+  guard let value = total.value else { return "—" }
+  return (estimated ? "≈ " : "") + (total.partial ? "≥ " : "") + bytes(value)
+}
+
+func percent(_ total: ProcessTotal<Double>) -> String {
+  (total.partial ? "≥ " : "") + percent(total.value)
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
@@ -34,8 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     for (event, sleeping) in [
       (NSWorkspace.willSleepNotification, true), (NSWorkspace.didWakeNotification, false),
     ] {
-      _ = center.addObserver(forName: event, object: nil, queue: .main) { _ in
-        MainActor.assumeIsolated { state.sleep(sleeping) }
+      _ = center.addObserver(forName: event, object: nil, queue: .main) { [weak state] _ in
+        MainActor.assumeIsolated { state?.sleep(sleeping) }
       }
     }
     status = StatusItem(state)
