@@ -23,4 +23,9 @@ cat > "$contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 codesign --force --sign - .build/AiMonit.app
-codesign --verify .build/AiMonit.app
+plutil -lint "$contents/Info.plist" "$contents"/Resources/*.lproj/Localizable.strings
+for language in en fr; do
+  test -s "$contents/Resources/$language.lproj/Localizable.strings"
+done
+test -s "$contents/Resources/AiMonit.icns"
+codesign --verify --strict .build/AiMonit.app
