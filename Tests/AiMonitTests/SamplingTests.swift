@@ -53,7 +53,7 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
       ticks: nil, cpu: nil, total: 0, used: nil, instant: 0, rows: [], groups: [], missing: 0)
   }
   monitor.restart()
-  for _ in 0..<100 where monitor.sample == nil { try await Task.sleep(for: .milliseconds(5)) }
+  try await waitUntil { monitor.sample != nil }
   let date = try #require(monitor.sample?.date)
   monitor.toggle()
   monitor.sleep(true)
@@ -61,7 +61,7 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
   #expect(monitor.sample?.date == date)
   monitor.toggle()
   #expect(monitor.sample == nil)
-  for _ in 0..<100 where monitor.sample == nil { try await Task.sleep(for: .milliseconds(5)) }
+  try await waitUntil { monitor.sample != nil }
   #expect(monitor.sample?.date != date)
   monitor.toggle()
 }
@@ -140,11 +140,12 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
     m.toggle()
     m.toggle()
   }
-  try await Task.sleep(for: .milliseconds(100))
+  try await waitUntil { m.sample != nil }
   #expect(m.history.count == 1)
   m.toggle()
   let frozen = m.sample?.date
-  try await Task.sleep(for: .milliseconds(50))
+  m.sleep(true)
+  m.sleep(false)
   #expect(m.sample?.date == frozen)
 }
 
@@ -255,8 +256,7 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
   gate.signal()
   gate.signal()
   for expected in ["end", "begin", "end"] { #expect(await iterator.next() == expected) }
-  let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-  while monitor.sample == nil && .now < deadline { await Task.yield() }
+  try await waitUntil { monitor.sample != nil }
   monitor.toggle()
   #expect(monitor.history.count == 1 && monitor.sample?.instant == 2)
   #expect(monitor.sample?.cpu == nil)

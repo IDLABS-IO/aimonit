@@ -59,6 +59,18 @@ private func fixture(_ body: String) -> OllamaClient {
 }
 
 private actor Requests {
+  var cancelled = false
+
+  func waitForCancellation() async throws {
+    do {
+      try await Task.sleep(for: .seconds(5))
+      Issue.record("Expected request cancellation")
+    } catch is CancellationError {
+      cancelled = true
+      throw CancellationError()
+    }
+  }
+
   var paths: [String] = []
   var generates: [Data] = []
   func respond(_ request: URLRequest) throws -> (Data, Int) {
@@ -80,11 +92,7 @@ private actor Requests {
 }
 
 @MainActor private func settle(_ runtime: LocalRuntime) async throws {
-  for _ in 0..<200 {
-    if runtime.installed != nil && runtime.busy == nil && !runtime.refreshing { return }
-    try await Task.sleep(for: .milliseconds(5))
-  }
-  Issue.record("Runtime did not settle")
+  try await waitUntil { runtime.installed != nil && runtime.busy == nil && !runtime.refreshing }
 }
 
 @Test @MainActor func runtimeLifecycle() async throws {
@@ -128,7 +136,7 @@ private actor Requests {
   let monitor = Monitor(
     client: OllamaClient { req in
       let response = try await requests.respond(req)
-      try await Task.sleep(for: .seconds(5))
+      try await requests.waitForCancellation()
       return response
     }
   ) { _ in
@@ -136,12 +144,9 @@ private actor Requests {
       ticks: nil, cpu: nil, total: 100, used: 60, instant: 0, rows: [], groups: [], missing: 0)
   }
   monitor.restart()
-  for _ in 0..<100 {
-    if await !requests.paths.isEmpty { break }
-    try await Task.sleep(for: .milliseconds(5))
-  }
+  try await waitUntil { await !requests.paths.isEmpty }
   monitor.toggle()
-  try await Task.sleep(for: .milliseconds(20))
+  try await waitUntil { await requests.cancelled }
   #expect(await requests.paths == ["/api/ps"])
   #expect(monitor.runtime.loaded == nil && monitor.runtime.stopped)
 }
@@ -164,20 +169,17 @@ private actor Requests {
   let r = LocalRuntime(
     OllamaClient { req in
       let response = try await requests.respond(req)
-      if req.url?.path == "/api/generate" { try await Task.sleep(for: .seconds(5)) }
+      if req.url?.path == "/api/generate" { try await requests.waitForCancellation() }
       return response
     })
   r.start()
   try await settle(r)
   let model = try #require(r.loaded?.first)
   r.perform(.test, model: model)
-  for _ in 0..<100 {
-    if await !requests.generates.isEmpty { break }
-    try await Task.sleep(for: .milliseconds(5))
-  }
+  try await waitUntil { await !requests.generates.isEmpty }
   #expect(r.active != nil)
   r.stop()
-  try await Task.sleep(for: .milliseconds(10))
+  try await waitUntil { await requests.cancelled }
   #expect(r.sessions.isEmpty && r.active == nil && r.busy == nil)
   #expect(await requests.generates.count == 1)
 }
@@ -243,8 +245,7 @@ private actor Requests {
   runtime.accept([], at: Date())
   await server.toggle()
   runtime.refresh()
-  let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-  while runtime.refreshing && .now < deadline { await Task.yield() }
+  try await waitUntil { !runtime.refreshing }
   #expect(runtime.failure == .offline && runtime.loaded == nil && runtime.installed == nil)
   #expect(runtime.version == nil && runtime.updated == nil)
   await server.toggle()
