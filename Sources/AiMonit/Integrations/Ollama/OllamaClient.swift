@@ -10,7 +10,11 @@ struct OllamaModel: Decodable, Identifiable, Sendable {
   var id: String { name }
 
   enum CodingKeys: String, CodingKey {
-    case name, model, size, size_vram, context_length, details, remote_host, remote_model
+    case name, model, size, details
+    case sizeVRAM = "size_vram"
+    case contextLength = "context_length"
+    case remoteHost = "remote_host"
+    case remoteModel = "remote_model"
   }
 
   init(from decoder: Decoder) throws {
@@ -24,11 +28,11 @@ struct OllamaModel: Decodable, Identifiable, Sendable {
     }
     name = value
     size = try? c.decode(UInt64.self, forKey: .size)
-    vram = try? c.decode(UInt64.self, forKey: .size_vram)
-    context = try? c.decode(UInt64.self, forKey: .context_length)
+    vram = try? c.decode(UInt64.self, forKey: .sizeVRAM)
+    context = try? c.decode(UInt64.self, forKey: .contextLength)
     details = try? c.decode(ModelDetails.self, forKey: .details)
     remote =
-      c.contains(.remote_host) || c.contains(.remote_model)
+      c.contains(.remoteHost) || c.contains(.remoteModel)
       || names.compactMap { $0 }.contains { name in
         let key = name.lowercased()
         return key.hasSuffix(":cloud") || key.hasSuffix("-cloud") || key.hasPrefix("cloud/")
@@ -53,7 +57,12 @@ struct ModelInfo: Decodable, Sendable {
   let context: UInt64?
   let remote: Bool
   let details: ModelDetails?
-  enum Keys: String, CodingKey { case model_info, remote_host, remote_model, details }
+  enum Keys: String, CodingKey {
+    case details
+    case modelInfo = "model_info"
+    case remoteHost = "remote_host"
+    case remoteModel = "remote_model"
+  }
   // model_info is heterogeneous. Read only the fields needed by the inspector.
   struct Field: CodingKey {
     let stringValue: String
@@ -63,9 +72,9 @@ struct ModelInfo: Decodable, Sendable {
   }
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: Keys.self)
-    remote = c.contains(.remote_host) || c.contains(.remote_model)
+    remote = c.contains(.remoteHost) || c.contains(.remoteModel)
     details = try? c.decode(ModelDetails.self, forKey: .details)
-    let info = try? c.nestedContainer(keyedBy: Field.self, forKey: .model_info)
+    let info = try? c.nestedContainer(keyedBy: Field.self, forKey: .modelInfo)
     let arch = try? info?.decode(String.self, forKey: Field(stringValue: "general.architecture"))
     architecture = arch
     context = arch.flatMap {
