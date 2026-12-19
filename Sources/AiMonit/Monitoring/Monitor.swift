@@ -47,7 +47,9 @@ final class Monitor {
   @ObservationIgnored private var pressureSource: DispatchSourceMemoryPressure?
   private(set) var paused = false
   private(set) var sleeping = false
-  var indicator = MenuBarIndicator(rawValue: UserDefaults.standard.string(forKey: "indicator") ?? "") ?? .memory {
+  var indicator =
+    MenuBarIndicator(rawValue: UserDefaults.standard.string(forKey: "indicator") ?? "") ?? .memory
+  {
     didSet { UserDefaults.standard.set(indicator.rawValue, forKey: "indicator") }
   }
   var interval = UserDefaults.standard.integer(forKey: "interval") == 5 ? 5 : 2 {
@@ -119,7 +121,8 @@ final class Monitor {
       var previous: SystemSnapshot?
       while !Task.isCancelled, self != nil {
         guard let snapshot = await collector.snapshot(after: previous),
-          !Task.isCancelled, self != nil else { return }
+          !Task.isCancelled, self != nil
+        else { return }
         self?.record(snapshot)
         previous = snapshot
         try? await Task.sleep(for: .seconds(interval))
@@ -140,7 +143,9 @@ struct ResourceHistoryPoint: Identifiable {
   init(_ sample: SystemSnapshot, previous: Self? = nil) {
     id = sample.date
     let footprint = sample.ai.sum(\.memory)
-    ai = sample.total == 0 || footprint.partial ? nil : footprint.value.map { Double($0) / Double(sample.total) }
+    ai =
+      sample.total == 0 || footprint.partial
+      ? nil : footprint.value.map { Double($0) / Double(sample.total) }
     cpu = sample.cpu
     memory = sample.total == 0 ? nil : sample.used.map { Double($0) / Double(sample.total) }
     // A missing value ends only its own line, leaving other series continuous.

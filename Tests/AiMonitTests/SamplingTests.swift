@@ -15,9 +15,12 @@ import Testing
   #expect(SystemSnapshot.usage(total: 10, free: 1, inactive: 10) == nil)
 }
 
-private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 = 10) -> ProcessSample {
+private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 = 10)
+  -> ProcessSample
+{
   ProcessSample(
-    id: ProcessIdentity(pid: pid, started: start), name: name, memory: pid == 1 ? 50 : nil, time: time,
+    id: ProcessIdentity(pid: pid, started: start), name: name, memory: pid == 1 ? 50 : nil,
+    time: time,
     standalone: true)
 }
 
@@ -31,7 +34,8 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
 
 @Test func grouping() {
   var gpu = row(2, "Cursor Helper (GPU)")
-  gpu.owner = ProcessOwner(path: "/Applications/Cursor.app", identifier: "com.todesktop.230313mzl4w4u92")
+  gpu.owner = ProcessOwner(
+    path: "/Applications/Cursor.app", identifier: "com.todesktop.230313mzl4w4u92")
   let groups = [
     row(1, "Cursor"), gpu, row(3, "Cursorial"), row(4, "ollama"),
   ].groups
@@ -45,7 +49,8 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
 
 @Test @MainActor func pauseAndWake() async throws {
   let monitor = Monitor(client: OllamaClient { _ in throw OllamaFailure.offline }) { _ in
-    SystemSnapshot(ticks: nil, cpu: nil, total: 0, used: nil, instant: 0, rows: [], groups: [], missing: 0)
+    SystemSnapshot(
+      ticks: nil, cpu: nil, total: 0, used: nil, instant: 0, rows: [], groups: [], missing: 0)
   }
   monitor.restart()
   for _ in 0..<100 where monitor.sample == nil { try await Task.sleep(for: .milliseconds(5)) }
@@ -79,7 +84,8 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
     "ChatGPT", "Codex (Aperitif Renderer)", "Codex (Aperitif)", "Codex Helper (GPU)", "codex",
   ].enumerated().map { index, name in
     ProcessSample(
-      id: ProcessIdentity(pid: Int32(index + 1), started: 42), name: name, memory: 100, time: 0, cpu: 0.01,
+      id: ProcessIdentity(pid: Int32(index + 1), started: 42), name: name, memory: 100, time: 0,
+      cpu: 0.01,
       owner: owner)
   }
   let groups = rows.groups
@@ -126,7 +132,8 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
 
 @Test @MainActor func repeatedRestarts() async throws {
   let m = Monitor(client: OllamaClient { _ in throw OllamaFailure.offline }) { _ in
-    SystemSnapshot(ticks: nil, cpu: nil, total: 1, used: 1, instant: 0, rows: [], groups: [], missing: 0)
+    SystemSnapshot(
+      ticks: nil, cpu: nil, total: 1, used: 1, instant: 0, rows: [], groups: [], missing: 0)
   }
   for _ in 0..<20 {
     m.restart()
@@ -165,7 +172,9 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
 @Test func signingCloneResolvesToRegisteredApplication() {
   let clone = "/tmp/example.code_sign_clone/session/Browser.app.bundle/Contents/MacOS/Browser"
   #expect(ProcessOwner.root(clone) == nil)
-  #expect(ProcessOwner.root(clone, registered: "/Applications/Browser.app") == "/Applications/Browser.app")
+  #expect(
+    ProcessOwner.root(clone, registered: "/Applications/Browser.app") == "/Applications/Browser.app"
+  )
   #expect(
     ProcessOwner.root("/Other.app/Contents/MacOS/Browser", registered: "/Applications/Browser.app")
       == "/Other.app")
@@ -203,18 +212,25 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
   #expect(row(1, "codex", time: 9).utilization(previous: old, elapsed: 1, cores: 1) == nil)
   #expect(row(1, "codex", time: 20).utilization(previous: old, elapsed: 1, cores: 1) == nil)
   #expect(old.utilization(previous: old, elapsed: 1, cores: 0) == nil)
-  #expect(ProcessOwner(path: "/Applications/Ollama.app", identifier: "org.example.other").signature == nil)
-  for name in ["node","python","zsh","swiftc"] { #expect(row(1,name).signature == nil) }
+  #expect(
+    ProcessOwner(path: "/Applications/Ollama.app", identifier: "org.example.other").signature == nil
+  )
+  for name in ["node", "python", "zsh", "swiftc"] { #expect(row(1, name).signature == nil) }
 }
 
 @Test func chartGapsAndOvercommit() {
-  let rows = [row(1,"codex")]
-  func point(_ rows: [ProcessSample], _ time: Double, after previous: ResourceHistoryPoint? = nil) -> ResourceHistoryPoint {
-    ResourceHistoryPoint(SystemSnapshot(date: Date(timeIntervalSince1970: time), ticks:nil,cpu:0.1,total:40,used:20,instant:0,rows:rows,groups:rows.groups,missing:0), previous: previous)
+  let rows = [row(1, "codex")]
+  func point(_ rows: [ProcessSample], _ time: Double, after previous: ResourceHistoryPoint? = nil)
+    -> ResourceHistoryPoint
+  {
+    ResourceHistoryPoint(
+      SystemSnapshot(
+        date: Date(timeIntervalSince1970: time), ticks: nil, cpu: 0.1, total: 40, used: 20,
+        instant: 0, rows: rows, groups: rows.groups, missing: 0), previous: previous)
   }
-  let first = point(rows,1)
-  let gap = point(rows + [row(2,"codex")],2,after:first)
-  let last = point(rows,3,after:gap)
+  let first = point(rows, 1)
+  let gap = point(rows + [row(2, "codex")], 2, after: first)
+  let last = point(rows, 3, after: gap)
   #expect(first.ai == 1.25 && gap.ai == nil)
   #expect(first.aiSeries != last.aiSeries && first.cpuSeries == last.cpuSeries)
 }
@@ -224,9 +240,11 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
   let (events, continuation) = AsyncStream<String>.makeStream()
   let monitor = Monitor(client: OllamaClient { _ in throw OllamaFailure.offline }) { previous in
     continuation.yield("begin")
-    if gate.wait(timeout:.now() + 3) == .timedOut { Issue.record("Collector timed out") }
+    if gate.wait(timeout: .now() + 3) == .timedOut { Issue.record("Collector timed out") }
     continuation.yield("end")
-    return SystemSnapshot(ticks:nil,cpu:previous == nil ? nil : 1,total:1,used:1,instant:Task.isCancelled ? 1 : 2,rows:[],groups:[],missing:0)
+    return SystemSnapshot(
+      ticks: nil, cpu: previous == nil ? nil : 1, total: 1, used: 1,
+      instant: Task.isCancelled ? 1 : 2, rows: [], groups: [], missing: 0)
   }
   var iterator = events.makeAsyncIterator()
   monitor.restart()
@@ -236,7 +254,7 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
   monitor.sleep(false)
   gate.signal()
   gate.signal()
-  for expected in ["end","begin","end"] { #expect(await iterator.next() == expected) }
+  for expected in ["end", "begin", "end"] { #expect(await iterator.next() == expected) }
   let deadline = ContinuousClock.now.advanced(by: .seconds(2))
   while monitor.sample == nil && .now < deadline { await Task.yield() }
   monitor.toggle()

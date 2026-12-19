@@ -92,7 +92,8 @@ struct ProcessReader {
     let name = String(
       decoding: buffer.prefix(Int(length)).map(UInt8.init(bitPattern:)), as: UTF8.self)
     guard let first else {
-      return ProcessSample(id: ProcessIdentity(pid: pid, started: 0), name: name, memory: nil, time: nil)
+      return ProcessSample(
+        id: ProcessIdentity(pid: pid, started: 0), name: name, memory: nil, time: nil)
     }
     let id = ProcessIdentity(pid: pid, started: first.ri_proc_start_abstime)
     var owner: ProcessOwner?
@@ -111,7 +112,8 @@ struct ProcessReader {
           path, registered: NSRunningApplication(processIdentifier: pid)?.bundleURL?.path)
         {
           owner =
-            owners[root] ?? ProcessOwner(path: root, identifier: Bundle(path: root)?.bundleIdentifier)
+            owners[root]
+            ?? ProcessOwner(path: root, identifier: Bundle(path: root)?.bundleIdentifier)
           owners[root] = owner
         } else {
           standalone =

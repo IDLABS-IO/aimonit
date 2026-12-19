@@ -60,7 +60,8 @@ struct Activity: View {
           }
           if let cpu = point.cpu {
             LineMark(
-              x: .value("Time", point.id), y: .value("CPU", cpu), series: .value("Metric", "CPU-\(point.cpuSeries.timeIntervalSinceReferenceDate)")
+              x: .value("Time", point.id), y: .value("CPU", cpu),
+              series: .value("Metric", "CPU-\(point.cpuSeries.timeIntervalSinceReferenceDate)")
             )
             .foregroundStyle(.tint)
           }
@@ -111,7 +112,8 @@ struct Activity: View {
           if elevated { Image(systemName: "exclamationmark.triangle.fill") }
           Text(tr("pressure") + "  ·  " + tr(pressure))
         }
-        .foregroundStyle(elevated ? Color(red: 229/255, green: 182/255, blue: 107/255) : .secondary)
+        .foregroundStyle(
+          elevated ? Color(red: 229 / 255, green: 182 / 255, blue: 107 / 255) : .secondary)
       }.font(.caption).foregroundStyle(.secondary)
     }
   }

@@ -5,10 +5,15 @@ enum OllamaInstallation {
 
   @MainActor static func detect() -> Self {
     if NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.electron.ollama") != nil
-      || FileManager.default.fileExists(atPath: "/Applications/Ollama.app") { return .app }
+      || FileManager.default.fileExists(atPath: "/Applications/Ollama.app")
+    {
+      return .app
+    }
     if ["/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"].contains(where: {
       FileManager.default.isExecutableFile(atPath: $0)
-    }) { return .commandLine }
+    }) {
+      return .commandLine
+    }
     return .unknown
   }
 }
@@ -23,8 +28,8 @@ func seconds(_ ns: UInt64?) -> String {
   return (Double(ns) / 1e9).formatted(.number.precision(.fractionLength(0...6))) + "\u{202F}s"
 }
 
-private extension RuntimeStatus {
-  var label: String {
+extension RuntimeStatus {
+  fileprivate var label: String {
     switch self {
     case .paused: tr("paused")
     case .connecting: tr("connecting")
@@ -169,9 +174,13 @@ struct LocalModels: View {
     let offline = runtime.failure == .offline
     let missing = offline && installation == .unknown
     let guidance: String
-    if !offline { guidance = "runtimeHelp" }
-    else if missing { guidance = "installHelp" }
-    else { guidance = installation == .app ? "startupHelp" : "cliHelp" }
+    if !offline {
+      guidance = "runtimeHelp"
+    } else if missing {
+      guidance = "installHelp"
+    } else {
+      guidance = installation == .app ? "startupHelp" : "cliHelp"
+    }
     return ContentUnavailableView {
       Label(tr(missing ? "notDetected" : "noRuntime"), systemImage: "network.slash")
     } description: {
@@ -216,7 +225,8 @@ struct LocalModels: View {
     let architecture: String? = info?.architecture ?? details?.family ?? model.details?.family
     let parameters: String? = details?.parameterSize ?? model.details?.parameterSize
     let quantization: String? = details?.quantizationLevel ?? model.details?.quantizationLevel
-    let description = [architecture, parameters, quantization].compactMap { $0 }.joined(separator: " · ")
+    let description = [architecture, parameters, quantization].compactMap { $0 }.joined(
+      separator: " · ")
     return VStack(alignment: .leading, spacing: 7) {
       HStack {
         Text(model.name).bold().textSelection(.enabled)

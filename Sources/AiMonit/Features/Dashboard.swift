@@ -104,7 +104,8 @@ struct Dashboard: View {
           Spacer()
           if let snapshot = monitor.sample {
             Text(
-              bytes(snapshot.total) + " · " + String(ProcessInfo.processInfo.activeProcessorCount) + " "
+              bytes(snapshot.total) + " · " + String(ProcessInfo.processInfo.activeProcessorCount)
+                + " "
                 + tr("cores")
             )
             .foregroundStyle(.secondary)
@@ -182,7 +183,9 @@ private struct Footprint: View {
         Text(bytes(memory, estimated: true)).font(
           .system(size: compact ? 24 : 32, weight: .semibold))
         if let value = memory.value, sample.total > 0 {
-          Text((memory.partial ? "≥ " : "") + percent(Double(value) / Double(sample.total))).font(.callout).foregroundStyle(
+          Text((memory.partial ? "≥ " : "") + percent(Double(value) / Double(sample.total))).font(
+            .callout
+          ).foregroundStyle(
             .secondary)
         }
       }
@@ -263,7 +266,8 @@ struct Popover: View {
         Divider()
         HStack {
           metric("CPU", percent(snapshot.cpu))
-          metric(tr("ram"), snapshot.used.map { percent(Double($0) / Double(snapshot.total)) } ?? "—")
+          metric(
+            tr("ram"), snapshot.used.map { percent(Double($0) / Double(snapshot.total)) } ?? "—")
           metric("GPU", "—")
           metric(tr("battery"), percent(snapshot.battery))
         }

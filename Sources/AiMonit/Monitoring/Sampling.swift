@@ -96,7 +96,8 @@ extension Array where Element == ProcessSample {
         measured += 1
       }
     }
-    return ProcessTotal(value: measured == 0 ? nil : total, partial: measured > 0 && measured < count)
+    return ProcessTotal(
+      value: measured == 0 ? nil : total, partial: measured > 0 && measured < count)
   }
 
   var groups: [AIWorkload] {

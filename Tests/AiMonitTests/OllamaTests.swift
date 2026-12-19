@@ -132,7 +132,8 @@ private actor Requests {
       return response
     }
   ) { _ in
-    SystemSnapshot(ticks: nil, cpu: nil, total: 100, used: 60, instant: 0, rows: [], groups: [], missing: 0)
+    SystemSnapshot(
+      ticks: nil, cpu: nil, total: 100, used: 60, instant: 0, rows: [], groups: [], missing: 0)
   }
   monitor.restart()
   for _ in 0..<100 {
@@ -220,7 +221,7 @@ private actor Requests {
 
 @Test func conflictingRemoteIdentity() async throws {
   let response = #"{"models":[{"name":"tiny"},{"name":"tiny","remote_host":"example.invalid"}]}"#
-  let models = try await fixture(response).models(loaded:true)
+  let models = try await fixture(response).models(loaded: true)
   #expect(models.count == 1 && models.first?.remote == true)
 }
 
@@ -231,17 +232,18 @@ private actor Requests {
   }
   let server = Server()
   let requests = Requests()
-  let runtime = LocalRuntime(OllamaClient { request in
-    guard await server.online else { throw URLError(.cannotConnectToHost) }
-    return try await requests.respond(request)
-  })
+  let runtime = LocalRuntime(
+    OllamaClient { request in
+      guard await server.online else { throw URLError(.cannotConnectToHost) }
+      return try await requests.respond(request)
+    })
   runtime.start()
   defer { runtime.stop() }
   try await settle(runtime)
-  runtime.accept([],at:Date())
+  runtime.accept([], at: Date())
   await server.toggle()
   runtime.refresh()
-  let deadline = ContinuousClock.now.advanced(by:.seconds(2))
+  let deadline = ContinuousClock.now.advanced(by: .seconds(2))
   while runtime.refreshing && .now < deadline { await Task.yield() }
   #expect(runtime.failure == .offline && runtime.loaded == nil && runtime.installed == nil)
   #expect(runtime.version == nil && runtime.updated == nil)
