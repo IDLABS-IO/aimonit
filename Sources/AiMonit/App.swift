@@ -7,7 +7,7 @@ func tr(_ key: String) -> String {
 
 func bytes(_ value: UInt64?) -> String {
   guard let value else { return "—" }
-  return Int64(value).formatted(.byteCount(style: .memory, allowedUnits: [.mb, .gb]))
+  return value.formatted(.byteCount(style: .memory, allowedUnits: [.kb, .mb, .gb, .tb]))
 }
 
 func percent(_ value: Double?) -> String {
@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     Settings {
       Form {
         Picker(tr("refresh"), selection: Bindable(monitor).interval) {
-          ForEach([2, 5], id: \.self) { Text("\($0) s").tag($0) }
+          ForEach([2, 5], id: \.self) { Text($0.formatted() + "\u{202F}s").tag($0) }
         }
         Picker(tr("indicator"), selection: Bindable(monitor).indicator) {
           ForEach(["memory", "cpu", "count", "icon"], id: \.self) { Text(tr($0)).tag($0) }

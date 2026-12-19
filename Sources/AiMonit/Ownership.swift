@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 struct Owner: Hashable {
   let path: String
@@ -6,7 +6,11 @@ struct Owner: Hashable {
   let identifier: String?
 
   // Nested Electron helpers, including orphaned renderers, belong to the outer app.
-  static func root(_ executable: String) -> String? {
+  static func root(_ executable: String, registered: @autoclosure () -> String? = nil) -> String? {
+    if executable.contains(".code_sign_clone/"), executable.contains(".app.bundle/Contents/") {
+      guard let path = registered(), path.hasSuffix(".app") else { return nil }
+      return path
+    }
     guard let marker = executable.range(of: ".app/Contents/") else { return nil }
     return String(executable[..<marker.lowerBound]) + ".app"
   }
@@ -55,7 +59,7 @@ struct ApplicationGroup: Identifiable {
     }.compactMap { key, members in
       guard let first = members.first else { return nil }
       return Self(
-        id: key, name: first.owner?.name ?? first.signature?.name ?? first.name, rows: members,
+        id: key, name: first.signature?.name ?? first.owner?.name ?? first.name, rows: members,
         memory: members.sum(\.memory))
     }.sorted { ($0.memory ?? 0) > ($1.memory ?? 0) }
   }
@@ -103,12 +107,15 @@ struct ProcessReader {
       if size > 0 {
         let path = String(
           decoding: buffer.prefix(Int(size)).map(UInt8.init(bitPattern:)), as: UTF8.self)
-        if let root = Owner.root(path) {
+        if let root = Owner.root(
+          path, registered: NSRunningApplication(processIdentifier: pid)?.bundleURL?.path)
+        {
           owner =
             owners[root] ?? Owner(path: root, identifier: Bundle(path: root)?.bundleIdentifier)
           owners[root] = owner
         } else {
-          standalone = URL(fileURLWithPath: path).lastPathComponent == name
+          standalone =
+            !path.contains(".app.bundle/") && URL(fileURLWithPath: path).lastPathComponent == name
         }
       }
     }

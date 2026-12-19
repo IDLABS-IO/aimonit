@@ -42,6 +42,12 @@ import SwiftUI
     panel.contentViewController = nil
   }
 
+  func showMain() {
+    close()
+    NSApp.activate(ignoringOtherApps: true)
+    openMain?()
+  }
+
   func close() { panel.performClose(nil) }
 
   func refresh() {

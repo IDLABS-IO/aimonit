@@ -160,3 +160,18 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
   m.record(snapshot)
   #expect(m.history.count == 1)
 }
+
+@Test func signingCloneResolvesToRegisteredApplication() {
+  let clone = "/tmp/example.code_sign_clone/session/Browser.app.bundle/Contents/MacOS/Browser"
+  #expect(Owner.root(clone) == nil)
+  #expect(Owner.root(clone, registered: "/Applications/Browser.app") == "/Applications/Browser.app")
+  #expect(
+    Owner.root("/Other.app/Contents/MacOS/Browser", registered: "/Applications/Browser.app")
+      == "/Other.app")
+}
+@Test func matchingProductNamesAcrossViews() {
+  var task = row(10, "ChatGPT")
+  task.owner = Owner(path: "/Applications/ChatGPT.app", identifier: "com.openai.codex")
+  #expect(ApplicationGroup.collect([task]).first?.name == "Codex")
+  #expect([task].groups.first?.id.name == "Codex")
+}

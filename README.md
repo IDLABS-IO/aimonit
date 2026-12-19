@@ -17,7 +17,7 @@ The script creates a locally signed app. Copy it to Applications if desired. The
 
 ## Features
 
-- Overview plots the latest 90 CPU and memory samples. Expand workloads to inspect their processes. Applications groups by app path and offers a searchable raw PID table.
+- Overview plots the latest 90 CPU and memory samples. Open AI Workloads to expand detected products and inspect their processes. Applications groups by app path and offers a searchable raw PID table.
 - Use the menu bar for a quick summary, battery level where available and shared pause/resume controls. Settings offers 2 or 5 second sampling and a choice of memory, CPU, count or icon.
 - Choose system, light or dark appearance. English and French are included. Closing the window keeps monitoring active. Quit with ⌘Q.
 
@@ -33,7 +33,7 @@ Swap comes from `vm.swapusage`. Pressure is the last event from Dispatch since m
 
 Each PID is sampled once per pass. The reader checks process start time before and after ownership lookup to reject stale identities. It caches the owner by PID, start time and process name while the process remains in the sample. Bundle metadata is carried over for live bundles and the native icon cache holds at most 96 entries.
 
-The outer application bundle owns nested helpers, including reparented renderers and GPU processes. We use bundle identifiers for known hosts, including `com.openai.codex` even if the app is named ChatGPT. Applications shows the enclosing app name. AI Workloads shows the product and, when different, the host name. A parent PID alone cannot establish ownership of an external command. Unresolved helpers remain in the process list. Named app and standalone executable matches are heuristics. Bundle IDs are not verified code signatures. A same-name exec without a PID change can leave cached ownership stale.
+The outer application bundle owns nested helpers, including reparented renderers and GPU processes. We use bundle identifiers for known hosts, including `com.openai.codex` even if the app is named ChatGPT. Applications and AI Workloads use the same product name. The host path is available on hover. macOS code-signing clones are resolved through the running application’s registered URL. A parent PID alone cannot establish ownership of an external command. Unresolved helpers remain in the process list. Named app and standalone executable matches are heuristics. Bundle IDs are not verified code signatures. A same-name exec without a PID change can leave cached ownership stale.
 
 A process contributes to at most one AI group. Shared memory can still count toward multiple physical footprints. Embedded non-AI work also contributes. The two pages are different views of the same counters and must not be summed.
 

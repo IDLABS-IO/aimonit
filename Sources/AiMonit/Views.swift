@@ -105,9 +105,9 @@ struct Dashboard: View {
                   Activity(pressure: monitor.pressure, history: monitor.history, sample: s)
                     .padding().background(
                       colors.surface, in: .rect(cornerRadius: 10))
-                  Text(tr("workloads")).font(.title3.bold())
+                  Text(tr("top")).font(.title3.bold())
                 }
-                Groups(sample: s, compact: false)
+                Groups(sample: s, compact: page == "overview")
                 Coverage(sample: s)
               }
             }
@@ -163,8 +163,14 @@ private struct Footprint: View {
     let other = sample.groups.filter { $0.id.kind != .local }.flatMap(\.rows).sum(\.memory)
     VStack(alignment: .leading, spacing: 10) {
       Text(tr("memory").uppercased()).font(.caption.bold()).foregroundStyle(.secondary)
-      Text(memory == nil ? "—" : "≈ " + bytes(memory)).font(
-        .system(size: compact ? 24 : 32, weight: .semibold))
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(memory == nil ? "—" : "≈ " + bytes(memory)).font(
+          .system(size: compact ? 24 : 32, weight: .semibold))
+        if let memory, sample.total > 0 {
+          Text(percent(Double(memory) / Double(sample.total))).font(.callout).foregroundStyle(
+            .secondary)
+        }
+      }
       if let memory {
         GeometryReader { geo in
           let scale = geo.size.width / CGFloat(max(sample.total, memory))
@@ -259,11 +265,7 @@ struct Popover: View {
       }
       Divider()
       HStack {
-        Button {
-          status.close()
-          status.openMain?()
-          NSApp.activate(ignoringOtherApps: true)
-        } label: {
+        Button(action: status.showMain) {
           Text(tr("open")).fontWeight(.medium).padding(.horizontal, 16).padding(.vertical, 7)
             .foregroundStyle(scheme == .dark ? Color.black : Color.white)
             .background(colors.accent, in: .rect(cornerRadius: 8))
