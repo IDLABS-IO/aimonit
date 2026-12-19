@@ -10,7 +10,7 @@ AiMonit is a lightweight, local-first macOS AI workload monitor built with Swift
 ## Swift and UI
 
 - Follow Swift API naming and the checked-in formatter. Use descriptive names, value types, small enums, typed requests and responses, and explicit optional handling. Isolate JSON naming at the integration boundary. Justify any forced cast or unwrap.
-- Keep imports clean and control flow readable. Prefer meaningful whitespace to dense declarations or nested ternaries.
+- Write for human readers. Keep imports clean, separate logical steps with whitespace and use explicit control flow for complex expressions. Comment on intent and constraints rather than obvious steps.
 - Use native controls, established colors and focused view sections. Keep collection and transport outside views. Avoid a custom component or view model per view. Preserve accessibility, English and French, both themes, preferences and menu bar behavior. Avoid decorative changes and fictitious metrics.
 
 ## Concurrency and performance
@@ -34,7 +34,7 @@ AiMonit is a lightweight, local-first macOS AI workload monitor built with Swift
 ## Working agreement
 
 1. Before editing, read this file and the relevant code. Understand current behavior, verify uncertain assumptions and choose the smallest reliable change.
-2. Follow existing conventions and fix root causes. Add deterministic regression tests for meaningful behavior and edge cases. Keep ordinary tests offline. Never weaken assertions, bypass CI or chase coverage at the expense of quality.
+2. Follow existing conventions and fix root causes. Add deterministic regression tests for meaningful behavior and edge cases. Keep ordinary tests offline. Isolate mutable state and preferences per test, and stop tasks on every exit. Test conflicting integration metadata across sources and refreshes. Never weaken assertions, bypass CI or chase coverage at the expense of quality.
 3. Use focused branches and small conventional commits. Separate mechanical formatting from behavior. Never commit secrets, generated binaries or private validation data.
 4. Before delivery, review the entire diff, scan for sensitive data, and run the relevant checks in CONTRIBUTING.md, including Debug and Release. Check for regressions. Report actual results, assumptions, limitations and skipped native checks. Document uncertainty instead of claiming unverified functionality.
 5. Obtain explicit authorization before pushing, merging, publishing or releasing.
