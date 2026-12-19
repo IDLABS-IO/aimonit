@@ -58,7 +58,7 @@ The registry includes Ollama, LM Studio, Claude, Claude Code, Codex, ChatGPT, Cu
 
 ## Privacy
 
-The optional download link opens the Ollama site in your browser. The only app network requests are to the local Ollama endpoint, using an ephemeral session with redirects rejected. Model actions send the selected name and generation tests use a fixed prompt. AiMonit filters recognized remote references and requires local architecture metadata for tests. Use a trusted local service because AiMonit cannot control its forwarding or logging. No account, telemetry, privileged helper, traffic interception or persistent measurements. Process names and counters stay in memory. Only preferences persist. This local build runs outside App Sandbox to allow process enumeration with ordinary user permissions. Sandbox compatibility and distribution still need evaluation.
+The optional download link opens the Ollama site in your browser. The only app network requests are to the local Ollama endpoint, using an ephemeral session with redirects rejected. Model actions send the selected name and generation tests use a fixed prompt. AiMonit excludes names marked remote by either inventory or model details. Both testing and unloading recheck model details and the current loaded list. Tests additionally require architecture metadata. Use a trusted local service because AiMonit cannot control its forwarding or logging. No account, telemetry, privileged helper, traffic interception or persistent measurements. Process names and counters stay in memory. Only preferences persist. This local build runs outside App Sandbox to allow process enumeration with ordinary user permissions. Sandbox compatibility and distribution still need evaluation.
 
 ## Development
 

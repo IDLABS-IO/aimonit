@@ -198,7 +198,9 @@ private actor Requests {
   #expect(r.status == .partial && r.loaded == nil && r.installed?.count == 2)
 }
 
-@Test @MainActor func remoteMetadataBlocksGeneration() async throws {
+@Test(arguments: [ModelAction.test, .unload]) @MainActor func remoteMetadataBlocksGeneration(
+  _ action: ModelAction
+) async throws {
   let requests = Requests()
   let r = LocalRuntime(
     OllamaClient { request in
@@ -215,8 +217,9 @@ private actor Requests {
   defer { r.stop() }
   try await settle(r)
   let model = try #require(r.loaded?.first)
-  r.perform(.test, model: model)
+  r.perform(action, model: model)
   try await settle(r)
+  #expect(r.loaded?.isEmpty == true && r.excludedRemote)
   #expect(r.actionError == .localOnly)
   #expect(await requests.generates.isEmpty)
 }
@@ -268,4 +271,99 @@ private actor Requests {
   #expect(runtime.status == .partial && runtime.loaded?.count == 1)
   #expect(runtime.installed == nil && runtime.inventoryDate == nil)
   #expect(await requests.generates.isEmpty)
+}
+
+@Test @MainActor func remoteTagsOverrideLoadedSelection() async throws {
+  let requests = Requests()
+  let client = OllamaClient { request in
+    if request.url?.path == "/api/tags" {
+      let tags = #"{"models":[{"name":"tiny:latest","remote_host":"example.invalid"}]}"#
+      return (Data(tags.utf8), 200)
+    }
+    return try await requests.respond(request)
+  }
+  let selection = try #require(try await client.models(loaded: true).first)
+  let runtime = LocalRuntime(client)
+  runtime.start()
+  defer { runtime.stop() }
+  try await settle(runtime)
+  #expect(runtime.loaded?.isEmpty == true)
+  #expect(runtime.installed?.isEmpty == true && runtime.excludedRemote)
+  for operation in [ModelAction.test, .unload] {
+    runtime.perform(operation, model: selection)
+    try await settle(runtime)
+  }
+  #expect(await requests.generates.isEmpty)
+}
+
+@Test @MainActor func remoteRunningModelReconcilesBetweenInventoryPolls() async throws {
+  let requests = Requests()
+  let runtime = LocalRuntime(
+    OllamaClient { request in
+      if request.url?.path == "/api/tags" { return (Data(loaded.utf8), 200) }
+      return try await requests.respond(request)
+    })
+  runtime.start()
+  defer { runtime.stop() }
+  try await settle(runtime)
+  let current = try #require(runtime.loaded)
+  let selection = try #require(current.first)
+  let remote = #"{"models":[{"model":"tiny:latest","remote_model":"other"}]}"#
+  runtime.accept(try await fixture(remote).models(loaded: true), at: Date())
+  #expect(runtime.excludedRemote && runtime.installed?.isEmpty == true)
+  #expect(runtime.loaded?.isEmpty == true && runtime.events.isEmpty)
+  runtime.perform(.unload, model: selection)
+  #expect(runtime.actionError == .localOnly && runtime.busy == nil)
+  runtime.accept(current, at: Date())
+  #expect(!runtime.excludedRemote && runtime.installed?.count == 1)
+  #expect(runtime.loaded?.count == 1 && runtime.events.isEmpty)
+  #expect(await requests.generates.isEmpty)
+}
+
+@Test(arguments: [ModelAction.test, .unload]) @MainActor
+func staleSelectionDuringPreflight(_ action: ModelAction) async throws {
+  let requests = Requests()
+  let (gate, release) = AsyncStream<Void>.makeStream()
+  let runtime = LocalRuntime(
+    OllamaClient { request in
+      let response = try await requests.respond(request)
+      if request.url?.path == "/api/show" {
+        for await _ in gate { break }
+      }
+      return response
+    })
+  runtime.start()
+  defer {
+    release.finish()
+    runtime.stop()
+  }
+  try await settle(runtime)
+  let model = try #require(runtime.loaded?.first)
+  runtime.perform(action, model: model)
+  try await waitUntil { await requests.paths.contains("/api/show") }
+  runtime.accept([], at: Date())
+  release.finish()
+  try await settle(runtime)
+  #expect(runtime.actionError == .unsupported)
+  #expect(await requests.generates.isEmpty)
+}
+
+@Test @MainActor func missingTagsCannotClearRemoteEvidence() async throws {
+  let requests = Requests()
+  let runtime = LocalRuntime(
+    OllamaClient { request in
+      if request.url?.path == "/api/tags" {
+        let remote = #"{"models":[{"name":"tiny:latest","remote_model":"other"}]}"#
+        let count = await requests.paths.filter { $0 == "/api/ps" }.count
+        return (Data((count == 1 ? remote : "{}").utf8), 200)
+      }
+      return try await requests.respond(request)
+    })
+  runtime.start()
+  defer { runtime.stop() }
+  try await settle(runtime)
+  runtime.refresh()
+  try await waitUntil { !runtime.refreshing }
+  #expect(runtime.installed == nil && runtime.excludedRemote)
+  #expect(runtime.loaded?.isEmpty == true)
 }
