@@ -43,7 +43,7 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
 }
 
 @Test @MainActor func pauseAndWake() async throws {
-  let monitor = Monitor { _ in
+  let monitor = Monitor(client: OllamaClient { _ in throw OllamaFailure.offline }) { _ in
     Sample(ticks: nil, cpu: nil, total: 0, used: nil, instant: 0, rows: [], groups: [], missing: 0)
   }
   monitor.restart()
@@ -124,7 +124,7 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
 }
 
 @Test @MainActor func repeatedRestarts() async throws {
-  let m = Monitor { _ in
+  let m = Monitor(client: OllamaClient { _ in throw OllamaFailure.offline }) { _ in
     Sample(ticks: nil, cpu: nil, total: 1, used: 1, instant: 0, rows: [], groups: [], missing: 0)
   }
   for _ in 0..<20 {
@@ -174,4 +174,12 @@ private func row(_ pid: Int32, _ name: String, start: UInt64 = 1, time: UInt64 =
   task.owner = Owner(path: "/Applications/ChatGPT.app", identifier: "com.openai.codex")
   #expect(ApplicationGroup.collect([task]).first?.name == "Codex")
   #expect([task].groups.first?.id.name == "Codex")
+}
+
+@Test func systemPressureFlags() {
+  #expect(pressureLabel(1) == "normal")
+  #expect(pressureLabel(2) == "warning")
+  #expect(pressureLabel(4) == "critical")
+  #expect(pressureLabel(0) == "unavailable")
+  #expect(pressureLabel(8) == "unavailable")
 }

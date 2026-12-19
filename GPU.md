@@ -1,0 +1,11 @@
+# GPU monitoring on Apple Silicon
+
+AiMonit leaves GPU utilization unavailable. A missing sample is different from zero utilization. GPU helper process memory and CPU remain part of the usual process accounting.
+
+| Source | Scope and compatibility | Access and cost |
+| --- | --- | --- |
+| [Metal counters](https://developer.apple.com/documentation/metal/sampling-gpu-data-into-counter-sample-buffers) and [command buffer timings](https://developer.apple.com/documentation/metal/mtlcommandbuffer/gpuendtime) | Public APIs on the macOS 14+ target. Counter sets and sampling points depend on the device. These describe instrumented work. They cannot establish system utilization or measure another app's inference. | Ordinary Metal access. Counter sampling requires encoding samples and resolving buffers. A local M4 Pro probe exposed only timestamps and no draw-boundary sampling. |
+| [Stats GPU reader](https://github.com/exelban/stats/blob/master/Modules/GPU/reader.swift) ([MIT](https://github.com/exelban/stats/blob/master/LICENSE)) | Public IOKit registry access with undocumented IOAccelerator performance keys for device, renderer and tiler utilization. Keys and semantics can vary across drivers and OS versions. | Ordinary users may be able to read these properties. Access and sandbox compatibility are not guaranteed. Service enumeration and property dictionary copies add work each poll. |
+| [macmon metrics](https://github.com/vladkens/macmon/blob/main/src/metrics.rs) ([MIT](https://github.com/vladkens/macmon/blob/main/LICENSE)) | [macmon](https://github.com/vladkens/macmon) targets Apple Silicon on macOS 14+ and uses private IOReport interfaces. Time in active frequency states is a residency estimate with different semantics from driver utilization. | Runs without sudo in supported environments. Requires successive snapshots, deltas and aggregation. Channel availability can change across hardware and OS releases. |
+
+No third-party sampling code was imported. AiMonit performs no GPU polling and adds no helper or private dependency. Collector overhead has not been benchmarked. Before enabling a source, verify access and semantics across supported systems, compare idle and sustained load with Instruments, and measure incremental CPU, wakeups and footprint at both sampling intervals. Global activity cannot establish per-model attribution.

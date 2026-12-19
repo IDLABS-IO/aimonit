@@ -56,6 +56,7 @@ struct Dashboard: View {
         Text(tr("ai").uppercased()).font(.caption.bold()).foregroundStyle(.secondary).padding(8)
         destination("overview", "gauge.with.dots.needle.50percent")
         destination("workloads", "waveform.path.ecg")
+        destination("models", "cube")
         Text(tr("system").uppercased()).font(.caption.bold()).foregroundStyle(.secondary).padding(8)
         destination("apps", "square.grid.2x2")
         Spacer()
@@ -80,7 +81,9 @@ struct Dashboard: View {
           }
         }
         if let s = monitor.sample {
-          if page == "apps" {
+          if page == "models" {
+            LocalModels(monitor: monitor)
+          } else if page == "apps" {
             Applications(sample: s)
             Coverage(sample: s)
           } else {
@@ -97,14 +100,18 @@ struct Dashboard: View {
                         tr("count"), value: s.rows.isEmpty ? "—" : String(s.groups.count))
                     }.frame(width: 185)
                   }.padding(16).background(colors.surface, in: .rect(cornerRadius: 10))
+                  RuntimeSummary(runtime: monitor.runtime, sample: s, compact: false)
                   HStack {
                     Text(tr("resources")).font(.title3.bold())
                     Spacer()
                     Image(systemName: "info.circle").help(tr("semantics"))
                   }
-                  Activity(pressure: monitor.pressure, history: monitor.history, sample: s)
-                    .padding().background(
-                      colors.surface, in: .rect(cornerRadius: 10))
+                  Activity(
+                    runtime: monitor.runtime, pressure: monitor.pressure, history: monitor.history,
+                    sample: s
+                  )
+                  .padding().background(
+                    colors.surface, in: .rect(cornerRadius: 10))
                   Text(tr("top")).font(.title3.bold())
                 }
                 Groups(sample: s, compact: page == "overview")
@@ -244,7 +251,7 @@ struct Popover: View {
             Text(tr("count")).font(.caption)
           }
         }
-        Text(tr("inference")).font(.caption).foregroundStyle(.secondary)
+        RuntimeSummary(runtime: monitor.runtime, sample: s, compact: true)
         Divider()
         HStack {
           metric("CPU", percent(s.cpu))

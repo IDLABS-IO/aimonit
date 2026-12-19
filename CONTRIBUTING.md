@@ -20,3 +20,9 @@ swiftc -O Tools/Benchmark.swift -o .build/benchmark
 ```
 
 The CSV records cumulative CPU as a percentage of the whole machine, sampled physical footprint in bytes, elapsed time and raw CPU ticks. The first CPU row is the baseline. The tool exits on process loss or PID reuse. Compare steady-state ranges as well as endpoints. Rendering can produce large transient allocations. Check window visibility independently before interpreting a background test. Keep screenshots and local traces out of public commits unless reviewed for private information.
+
+## Checking a live Ollama service
+
+Use a trusted local installation with an existing disposable model. Compare Local Models with `ollama list` and `ollama ps`. Check installed-only and loaded states, missing fields, context capacity versus active context, and details. Confirm another client's generation produces no AiMonit token session.
+
+Cancel each confirmation first. Run one confirmed test and compare the final response fields in the debugger with the displayed counts, prompt and generation times, and output tokens per second. Check the highlighted request interval. Pause during a second test and check that late responses do not update the display. Cancellation cannot guarantee server-side termination. Resume and verify a fresh baseline. With no other users of the model, confirm unload and verify it leaves the loaded list while remaining installed. Check recovery after a service interruption and compare connected background overhead with the offline run.
