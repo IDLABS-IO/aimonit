@@ -184,54 +184,56 @@ struct LocalModels: View {
         Text(tr(isLoaded ? "noneLoaded" : "noneInstalled")).foregroundStyle(.secondary)
       }
       ForEach(models) { model in
-        let info = runtime.info[model.name]
-        let details = info?.details
-        VStack(alignment: .leading, spacing: 7) {
-          HStack {
-            Text(model.name).bold().textSelection(.enabled)
-            Spacer()
-            if model.remote || info?.remote == true {
-              Text(tr("remoteModel"))
-            } else {
-              Button(tr("inspect")) { runtime.perform(.inspect, model: model) }
-              if isLoaded {
-                Button(tr("test")) {
-                  operation = .test
-                  selection = model
-                }
-                Button(tr("unload")) {
-                  operation = .unload
-                  selection = model
-                }
-              }
-            }
-          }.disabled(runtime.stopped || runtime.busy != nil)
-          HStack {
-            Text(tr(isLoaded ? "reportedMemory" : "disk") + " " + bytes(model.size))
-            if isLoaded { Text("VRAM " + bytes(model.vram)) }
-            Spacer()
-            if isLoaded { Text(tr("context") + " " + (model.context?.formatted() ?? "—")) }
-          }.monospacedDigit()
-          Text(
-            [
-              info?.architecture ?? details?.family ?? model.details?.family,
-              details?.parameter_size ?? model.details?.parameter_size,
-              details?.quantization_level ?? model.details?.quantization_level,
-            ].compactMap { $0 }.joined(separator: " · ")
-          ).foregroundStyle(.secondary)
-          if let info {
-            Text(tr("maxContext") + " " + (info.context?.formatted() ?? "—"))
-          }
-          if isLoaded {
-            Text(runtime.active?.name == model.name ? tr("testing") : tr("unknownActivity")).font(
-              .caption
-            ).foregroundStyle(.secondary)
-          }
-          Divider()
-        }
+        modelRow(model, isLoaded: isLoaded)
       }
     } else {
       Text(tr("unavailable")).foregroundStyle(.secondary)
+    }
+  }
+
+  private func modelRow(_ model: OllamaModel, isLoaded: Bool) -> some View {
+    let info = runtime.info[model.name]
+    let details = info?.details
+    let architecture: String? = info?.architecture ?? details?.family ?? model.details?.family
+    let parameters: String? = details?.parameter_size ?? model.details?.parameter_size
+    let quantization: String? = details?.quantization_level ?? model.details?.quantization_level
+    let description = [architecture, parameters, quantization].compactMap { $0 }.joined(separator: " · ")
+    return VStack(alignment: .leading, spacing: 7) {
+      HStack {
+        Text(model.name).bold().textSelection(.enabled)
+        Spacer()
+        if model.remote || info?.remote == true {
+          Text(tr("remoteModel"))
+        } else {
+          Button(tr("inspect")) { runtime.perform(.inspect, model: model) }
+          if isLoaded {
+            Button(tr("test")) {
+              operation = .test
+              selection = model
+            }
+            Button(tr("unload")) {
+              operation = .unload
+              selection = model
+            }
+          }
+        }
+      }.disabled(runtime.stopped || runtime.busy != nil)
+      HStack {
+        Text(tr(isLoaded ? "reportedMemory" : "disk") + " " + bytes(model.size))
+        if isLoaded { Text("VRAM " + bytes(model.vram)) }
+        Spacer()
+        if isLoaded { Text(tr("context") + " " + (model.context?.formatted() ?? "—")) }
+      }.monospacedDigit()
+      Text(description).foregroundStyle(.secondary)
+      if let info {
+        Text(tr("maxContext") + " " + (info.context?.formatted() ?? "—"))
+      }
+      if isLoaded {
+        Text(runtime.active?.name == model.name ? tr("testing") : tr("unknownActivity")).font(
+          .caption
+        ).foregroundStyle(.secondary)
+      }
+      Divider()
     }
   }
 }
