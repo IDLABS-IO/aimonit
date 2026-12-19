@@ -2,10 +2,17 @@ name: macOS
 on: [push, pull_request]
 permissions:
   contents: read
+
 jobs:
   test:
-    runs-on: macos-15
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - run: swift format lint --strict --recursive Sources Tests Tools Package.swift
       - run: swift test
+      - run: swift test -c release
       - run: ./build-app.sh
