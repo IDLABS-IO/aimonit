@@ -13,9 +13,18 @@
   <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/license-Apache%202.0-087964"></a>
 </p>
 
+## Download for macOS
+
+**[Download AiMonit v0.1.0 — Developer Preview](https://github.com/IDLABS-IO/aimonit/releases/tag/v0.1.0)** · Apple Silicon · macOS 14 or later · No compilation required
+
+Open the DMG and drag AiMonit to Applications, or extract the ZIP and move AiMonit there. The release includes SHA256SUMS.txt for checking the downloaded file.
+
+> [!WARNING]
+> This preview is signed ad hoc. It has no Apple Developer ID signature or Apple notarization. Gatekeeper may warn you or block launch, and managed Macs may restrict installation. The local signature and checksums cannot establish publisher identity or replace notarization. Review [Apple’s guidance for apps from unidentified developers](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac) before deciding whether to open it.
+
 ![Dark Overview with local and cloud-connected app footprints, system pressure and a completed Ollama test](docs/assets/readme/overview-dark.png)
 
-[Build from source](#getting-started) · [Light appearance](docs/assets/readme/overview-light.png)
+[Build from source](#build-from-source) · [Light appearance](docs/assets/readme/overview-light.png)
 
 <details>
 <summary>Watch the 12-second walkthrough</summary>
@@ -64,9 +73,9 @@ Use [Applications](docs/assets/readme/applications.png) to search by name or PID
 
 </details>
 
-## Getting started
+## Build from source
 
-Requires macOS 14 or later and Xcode 16 or later with Swift 6. Tested on Apple Silicon. Intel is unverified.
+Building from source requires macOS 14 or later and Xcode 16 or later with Swift 6. Tested on Apple Silicon. Intel is unverified.
 
 ```sh
 git clone https://github.com/IDLABS-IO/aimonit.git
@@ -88,7 +97,7 @@ AiMonit checks the local Ollama endpoint at `localhost:11434`. It excludes model
 | Stage | Scope |
 | --- | --- |
 | Available today | AI app detection, local CPU and memory estimates, menu bar monitoring, Ollama inventory and confirmed tests |
-| In development | Public launch documentation and validation |
+| In development | Developer Preview validation |
 | Planned | Cloud usage reporting, [GPU monitoring](GPU.md), storage, workload comparisons and persistent history |
 
 Cloud token counts, provider costs and remote hardware usage are currently unavailable.
