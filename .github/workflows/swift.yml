@@ -16,3 +16,14 @@ jobs:
       - run: swift test
       - run: swift test -c release
       - run: ./build-app.sh
+      - name: Package the Apple Silicon Developer Preview
+        run: ./Tools/package-preview.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AiMonit-0.1.0-arm64
+          path: |
+            .build/preview/AiMonit-0.1.0-arm64.dmg
+            .build/preview/AiMonit-0.1.0-arm64.zip
+            .build/preview/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
