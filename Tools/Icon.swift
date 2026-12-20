@@ -5,12 +5,16 @@ try FileManager.default.createDirectory(atPath: folder, withIntermediateDirector
 for size in [16, 32, 128, 256, 512] {
   for scale in [1, 2] {
     let n = size * scale
-    let bitmap = NSBitmapImageRep(
-      bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4,
-      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+    guard
+      let bitmap = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4,
+        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+      ),
+      let context = NSGraphicsContext(bitmapImageRep: bitmap)
+    else { throw CocoaError(.fileWriteUnknown) }
+    NSGraphicsContext.current = context
     let factor = CGFloat(n) / 100
-    NSGraphicsContext.current!.cgContext.scaleBy(x: factor, y: factor)
+    context.cgContext.scaleBy(x: factor, y: factor)
     let box = NSBezierPath(
       roundedRect: NSRect(x: 8, y: 8, width: 84, height: 84), xRadius: 20, yRadius: 20)
     NSColor(srgbRed: 0.08, green: 0.18, blue: 0.17, alpha: 1).setFill()
@@ -27,6 +31,9 @@ for size in [16, 32, 128, 256, 512] {
     wave.stroke()
     NSGraphicsContext.current = nil
     let file = "\(folder)/icon_\(size)x\(size)\(scale == 2 ? "@2x" : "").png"
-    try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: file))
+    guard let png = bitmap.representation(using: .png, properties: [:]) else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    try png.write(to: URL(fileURLWithPath: file))
   }
 }

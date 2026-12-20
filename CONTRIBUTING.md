@@ -1,6 +1,28 @@
 # Contributing
 
-Use Swift 6 and keep macOS 14 compatibility. Run `swift test` and `./build-app.sh`. Include deterministic tests for measurement changes and update both language files. Describe data sources, units and missing values in your pull request.
+Start with [the engineering guidelines](AGENTS.md). Use Swift 6 with the macOS 14 deployment target. For reproducible formatting use Xcode 26.5 with the bundled swift-format 6.3.0. Check with `swift format --version`. No additional linter or package installation is required.
+
+## Local workflow
+
+Run from the repository root.
+
+```sh
+swift format format --in-place --recursive Sources Tests Tools Package.swift
+swift format lint --strict --recursive Sources Tests Tools Package.swift
+swift test
+swift test -c release
+./build-app.sh
+open .build/AiMonit.app
+```
+
+The first command edits files. Skip it to check formatting only. Tests build the app in the selected configuration and use fixtures. Use `swift build -c release` for the executable alone. The bundle script builds Release, includes both languages and the generated icon, then signs locally and verifies the result. A macOS 14 target does not establish testing on macOS 14.
+
+## Proposing a change
+
+- Put native screens in `Sources/AiMonit/Features`, sampling and ownership in `Monitoring`, and runtime code under `Integrations`. Keep both localizations current. Add regression cases under `Tests/AiMonitTests`.
+- Propose integrations in an issue first. Describe the documented interface, data and consent boundaries, units, gaps, duplicate prevention, polling cost and offline fixtures.
+- Report bugs with the revision, macOS version, reproduction steps and expected and actual behavior. Redact personal data. Follow [SECURITY.md](SECURITY.md) for private reports.
+- Open a focused pull request against main. Explain the behavior change and checks run. Identify untested hardware and include sanitized UI evidence where useful. Keep benchmarks and raw captures local.
 
 ## Manual checks
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-@MainActor final class StatusItem: NSObject, NSPopoverDelegate {
+@MainActor final class StatusItemController: NSObject, NSPopoverDelegate {
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   private let panel = NSPopover()
   private let monitor: Monitor
@@ -62,21 +62,29 @@ import SwiftUI
         paused
           ? "paused"
           : sample == nil ? "loading" : (sample?.missing ?? 0) > 0 ? "partial" : "monitoring")
-      guard mode != "icon" else {
+      guard mode != .icon else {
         button?.title = ""
         return
       }
-      guard let s = sample else {
+      guard let snapshot = sample else {
         button?.title = " …"
         return
       }
       let value: String
       switch mode {
-      case "cpu": value = percent(s.ai.sum(\.cpu))
-      case "count": value = s.rows.isEmpty ? "—" : String(s.groups.count)
-      default: value = s.ai.sum(\.memory).map { "≈" + bytes($0) } ?? "—"
+      case .cpu: value = percent(snapshot.ai.sum(\.cpu))
+      case .count: value = snapshot.rows.isEmpty ? "—" : String(snapshot.groups.count)
+      default: value = bytes(snapshot.ai.sum(\.memory), estimated: true)
       }
-      let title = " AI " + value
+      var title = " AI " + value
+      // Only a rate belonging to an ongoing request can be shown as live.
+      if mode == .memory, !paused, let active = monitor.runtime.active {
+        if let report = active.result, report.tokensPerSecond != nil {
+          title += " · " + speed(report)
+        } else {
+          title += " · " + tr("testing")
+        }
+      }
       if button?.title != title { button?.title = title }
     } onChange: { [weak self] in
       Task { @MainActor in self?.refresh() }

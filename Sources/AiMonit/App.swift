@@ -1,19 +1,5 @@
 import SwiftUI
 
-func tr(_ key: String) -> String {
-  let bundle: Bundle = Bundle.main.bundleURL.pathExtension == "app" ? .main : .module
-  return bundle.localizedString(forKey: key, value: nil, table: nil)
-}
-
-func bytes(_ value: UInt64?) -> String {
-  guard let value else { return "—" }
-  return value.formatted(.byteCount(style: .memory, allowedUnits: [.kb, .mb, .gb, .tb]))
-}
-
-func percent(_ value: Double?) -> String {
-  value?.formatted(.percent.precision(.fractionLength(1))) ?? "—"
-}
-
 final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
@@ -21,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
   @State private var monitor: Monitor
   @AppStorage("appearance") var appearance = "auto"
-  private let status: StatusItem
+  private let status: StatusItemController
   static func apply(_ value: String) {
     NSApp.appearance =
       value == "auto" ? nil : NSAppearance(named: value == "dark" ? .darkAqua : .aqua)
@@ -34,11 +20,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     for (event, sleeping) in [
       (NSWorkspace.willSleepNotification, true), (NSWorkspace.didWakeNotification, false),
     ] {
-      _ = center.addObserver(forName: event, object: nil, queue: .main) { _ in
-        MainActor.assumeIsolated { state.sleep(sleeping) }
+      _ = center.addObserver(forName: event, object: nil, queue: .main) { [weak state] _ in
+        MainActor.assumeIsolated { state?.sleep(sleeping) }
       }
     }
-    status = StatusItem(state)
+    status = StatusItemController(state)
     state.restart()
   }
 
@@ -46,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     WindowGroup("AiMonit", id: "main") {
       MainContent(monitor: monitor, status: status).onAppear { Self.apply(appearance) }.frame(
         minWidth: 810, minHeight: 550)
-    }.defaultSize(width: 1050, height: 710)
+    }.windowStyle(.hiddenTitleBar).defaultSize(width: 1180, height: 800)
       .commands {
         CommandGroup(replacing: .newItem) {}
         CommandGroup(after: .windowArrangement) {
@@ -60,12 +46,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           ForEach([2, 5], id: \.self) { Text($0.formatted() + "\u{202F}s").tag($0) }
         }
         Picker(tr("indicator"), selection: Bindable(monitor).indicator) {
-          ForEach(["memory", "cpu", "count", "icon"], id: \.self) { Text(tr($0)).tag($0) }
+          ForEach(MenuBarIndicator.allCases, id: \.self) { Text(tr($0.rawValue)).tag($0) }
         }
         Picker(tr("appearance"), selection: $appearance) {
           ForEach(["auto", "light", "dark"], id: \.self) { Text(tr($0)).tag($0) }
         }.pickerStyle(.segmented).onChange(of: appearance) { _, value in Self.apply(value) }
-      }.tint(Color(red: 0.06, green: 0.55, blue: 0.47)).formStyle(.grouped).frame(
+      }.tint(Design.mint).formStyle(.grouped).frame(
         width: 460, height: 200)
     }
   }
@@ -76,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 // views while the window is closed, leaving the shared sampler running.
 private struct MainContent: View {
   let monitor: Monitor
-  let status: StatusItem
+  let status: StatusItemController
   @State private var visible = true
 
   var body: some View {

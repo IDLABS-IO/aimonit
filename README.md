@@ -33,9 +33,9 @@ AiMonit checks an existing Ollama service at `http://localhost:11434`. It never 
 
 ## Measurements and limitations
 
-Global CPU uses changes in Mach host busy and idle ticks. Per-process CPU divides changes in user and system time by elapsed Mach ticks and logical CPU count. One fully occupied core on a 12-core machine contributes about 8.3%. First samples and changed process identities have no CPU delta.
+Global CPU uses changes in Mach host busy and idle ticks. Per-process CPU divides changes in user and system time by elapsed Mach ticks and logical CPU count. One fully occupied core on a 12-core machine contributes about 8.3%. First samples, changed identities, counter resets and invalid intervals have no CPU delta. Process readings outside the whole-machine range are discarded. CPU is averaged over the actual interval between passes.
 
-System memory is physical memory less free and inactive pages. This working estimate can differ from Activity Monitor and does not indicate pressure. The AI estimate sums available process physical footprints. Shared allocations and inaccessible processes can skew it in either direction. A dash indicates missing data. Global and AI figures are independent.
+System memory is physical memory less free and inactive pages. This working estimate can differ from Activity Monitor and does not indicate pressure. The AI estimate sums available process physical footprints. Shared allocations and inaccessible processes can skew it in either direction. A dash indicates missing data. A ≥ prefix marks a subtotal of measured processes. Coverage warnings also flag incomplete process enumeration or missing memory readings. The chart skips incomplete AI subtotals and expands above 100% if overlapping footprints exceed physical memory. Global and AI figures are independent.
 
 Swap comes from `vm.swapusage`. At startup and resume, AiMonit checks the optional [XNU pressure flag](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_memorystatus_notify.c) through sysctl. If restricted or unrecognized, pressure stays unavailable until a Dispatch event arrives. Elevated and critical pressure use an amber warning. Pausing freezes readings. A new baseline starts on resume, wake and interval changes.
 
@@ -53,13 +53,13 @@ The registry includes Ollama, LM Studio, Claude, Claude Code, Codex, ChatGPT, Cu
 
 - Ollama is the only supported runtime. No cloud usage, costs or remote resource measurements. Live generation has been checked with a small local Qwen model. Detection of a stopped installation is best effort. A custom installation outside Launch Services and common paths may be missed.
 - GPU utilization is unavailable. See the [GPU feasibility study](GPU.md). GPU helper processes can still contribute local CPU and memory.
-- History stays in memory and resets on resume, wake and interval changes. Rendering charts can temporarily increase the monitor’s own memory use.
+- Resource samples restart on resume, wake and interval changes. Completed tests and model events remain in bounded memory until quit. The first loaded inventory after a gap establishes a fresh baseline. Rendering charts can temporarily increase the monitor’s own memory use.
 - The deployment target is macOS 14. Runtime validation was on a newer Apple Silicon Mac. Native control tests exercised the popover and window reopening. Physical click-through and icon appearance directly in Finder and the Dock still need visual confirmation.
 
 ## Privacy
 
-The optional download link opens the Ollama site in your browser. The only app network requests are to the local Ollama endpoint, using an ephemeral session with redirects rejected. Model actions send the selected name and generation tests use a fixed prompt. AiMonit filters recognized remote references and requires local architecture metadata for tests. Use a trusted local service because AiMonit cannot control its forwarding or logging. No account, telemetry, privileged helper, traffic interception or persistent measurements. Process names and counters stay in memory. Only preferences persist. This local build runs outside App Sandbox to allow process enumeration with ordinary user permissions. Sandbox compatibility and distribution still need evaluation.
+The optional download link opens the Ollama site in your browser. The only app network requests are to the local Ollama endpoint, using an ephemeral session with redirects rejected. Model actions send the selected name and generation tests use a fixed prompt. AiMonit excludes names marked remote by either inventory or model details. Both testing and unloading recheck model details and the current loaded list. Tests additionally require architecture metadata. Use a trusted local service because AiMonit cannot control its forwarding or logging. No account, telemetry, privileged helper, traffic interception or persistent measurements. Process names and counters stay in memory. Only preferences persist. This local build runs outside App Sandbox to allow process enumeration with ordinary user permissions. Sandbox compatibility and distribution still need evaluation.
 
 ## Development
 
-Open Package.swift in Xcode or use `swift run` and `swift test`. See [contribution notes](CONTRIBUTING.md) for manual checks. Apache-2.0.
+Open Package.swift in Xcode or use `swift run` and `swift test`. See [contribution notes](CONTRIBUTING.md) for formatting, automated checks and manual validation. Apache-2.0.
