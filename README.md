@@ -1,65 +1,100 @@
-# AiMonit
+<p align="center">
+  <img src="docs/assets/readme/icon.png" width="104" alt="">
+</p>
+<h1 align="center">AiMonit</h1>
+<p align="center"><strong>Know what your AI consumes.</strong></p>
+<p align="center">See how much CPU and memory your AI apps use on your Mac.<br>Connect those readings to local models and the tokens they generate.</p>
 
-**Know what your AI consumes.** A native macOS monitor for the resources AI applications use on your Mac.
+<p align="center">
+  <a href="https://github.com/IDLABS-IO/aimonit/actions/workflows/swift.yml"><img alt="macOS build and tests" src="https://github.com/IDLABS-IO/aimonit/actions/workflows/swift.yml/badge.svg?branch=main"></a>
+  <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-F05138">
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-242928">
+  <img alt="Tested on Apple Silicon" src="https://img.shields.io/badge/tested-Apple%20Silicon-087964">
+  <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/license-Apache%202.0-087964"></a>
+</p>
 
-AiMonit detects running workloads and estimates their local CPU and memory use. Detection alone cannot tell you whether an app is running inference.
+![Dark Overview with local and cloud-connected app footprints, system pressure and a completed Ollama test](docs/assets/readme/overview-dark.png)
 
-## Install from source
+[Build from source](#getting-started) · [Light appearance](docs/assets/readme/overview-light.png)
 
-Requires macOS 14 or later and Xcode 16 or later with Swift 6. Developed on Apple Silicon. Intel is untested.
+<details>
+<summary>Watch the 12-second walkthrough</summary>
+
+![From the menu bar to the dashboard, process details and local models](docs/assets/readme/demo.gif)
+
+</details>
+
+## AI monitoring at a glance
+
+<img align="right" width="292" src="docs/assets/readme/menu-bar-popover.png" alt="Native popover showing workloads, a loaded model and system readings">
+
+<img width="115" src="docs/assets/readme/menu-bar.png" alt="AiMonit memory indicator in the macOS menu bar">
+
+Close the dashboard and monitoring continues in the menu bar. Choose estimated AI memory, CPU, workload count or just the icon. Click to see the top three AI workloads, check memory pressure or pause sampling.
+
+- **System** · Follow total CPU, memory, swap and battery level where available. CPU percentages use the capacity of the whole Mac.
+- **AI footprint** · Compare local runtimes with cloud-connected apps. Both figures describe resources used on your Mac. Shared memory can affect the estimates.
+- **Coverage** · A dash means unavailable. A ≥ marks a measured subtotal when some process readings are missing.
+- **Native macOS** · SwiftUI, light and dark appearances, English and French, and two- or five-second sampling.
+
+<br clear="right">
+
+## Local AI observability
+
+An **installed** Ollama model occupies disk space. A **loaded** model can sit idle in memory. To observe inference, select a loaded local model and confirm **Run test**. AiMonit sends a short fixed prompt and shows the input and output token counts Ollama reports. Generation speed is output tokens divided by generation time.
+
+![Local Models with Qwen loaded, runtime memory, quantization and measured test throughput](docs/assets/readme/local-models.png)
+
+Model memory stays separate from process footprints. Only completed AiMonit tests provide token counts. Other clients’ prompts and token usage are outside this view. The activity chart helps compare timing with system load, without assigning every CPU spike to a model.
+
+## AI workloads
+
+Expand an app to inspect its processes. AiMonit recognizes products such as Ollama, LM Studio, Claude and Codex using bundle identifiers and executable names. An idle app can appear here too.
+
+![Expanded Ollama workload with individual process CPU and memory readings](docs/assets/readme/ai-workloads.png)
+
+Use [Applications](docs/assets/readme/applications.png) to search by name or PID. Both views use the same process samples. [How attribution and measurement work](docs/measurements.md).
+
+<details>
+<summary>View Applications and the light dashboard</summary>
+
+![Applications filtered to Ollama](docs/assets/readme/applications.png)
+
+![Light Overview with local model measurements](docs/assets/readme/overview-light.png)
+
+</details>
+
+## Getting started
+
+Requires macOS 14 or later and Xcode 16 or later with Swift 6. Tested on Apple Silicon. Intel is unverified.
 
 ```sh
+git clone https://github.com/IDLABS-IO/aimonit.git
+cd aimonit
 ./build-app.sh
 open .build/AiMonit.app
 ```
 
-The script creates a locally signed app. Copy it to Applications if desired. There is no notarized release yet.
-
-## Features
-
-- Overview plots the latest 90 CPU and memory samples. Open AI Workloads to expand detected products and inspect their processes. Applications groups by app path and offers a searchable raw PID table.
-- Use the menu bar for a quick summary, battery level where available and shared pause/resume controls. Settings offers 2 or 5 second sampling and a choice of memory, CPU, count or icon.
-- Choose system, light or dark appearance. English and French are included. Closing the window keeps monitoring active. Quit with ⌘Q.
-
-## Local Models
-
-AiMonit checks an existing Ollama service at `http://localhost:11434`. It never installs Ollama, pulls models or edits configuration. Monitoring works without it.
-
-- [Loaded models](https://docs.ollama.com/api/ps) are checked about every five seconds. Failed checks back off to 10, 20, 40, 80 and then 120 seconds. Refresh retries immediately. An unavailable inventory shows a dash. An empty successful response means zero loaded models.
-- [Version](https://docs.ollama.com/api-reference/get-version) and [installed models](https://docs.ollama.com/api/tags) refresh on connection, on manual refresh and about once a minute while connected. Disk size, loaded size and VRAM describe different quantities. None is added to the process estimate. Parameter size, quantization and context depend on the response. [Model details](https://docs.ollama.com/api-reference/show-model-details) can supply architecture and context capacity, which can differ from the active context.
-- A loaded model can be idle. After confirmation, AiMonit can [unload](https://github.com/ollama/ollama/blob/main/docs/api.md) a loaded model with an empty prompt and zero keep-alive. This can affect other clients. The separate confirmed [generation test](https://docs.ollama.com/api/generate) checks model metadata and sends “Count from one to five.” with streaming off and a 16-token prediction limit. A model may expire between checks.
-- Only completed AiMonit tests provide [reported usage](https://docs.ollama.com/api/usage). Input and output counts reflect prompt evaluation and generation. Caching can affect prompt evaluation. Output tokens per second use output count divided by positive generation time converted from nanoseconds. Prompt evaluation time is separate. Polling reveals no token history for other clients.
-- The chart compares global CPU, system memory and estimated AI process memory as percentages. Load and unload markers indicate changes between polls, so brief transitions can be missed. Shading covers the observed request including overhead. Overlap does not establish which model caused a resource change. History retains up to 90 resource samples, 48 model events and 24 test sessions.
-
-## Measurements and limitations
-
-Global CPU uses changes in Mach host busy and idle ticks. Per-process CPU divides changes in user and system time by elapsed Mach ticks and logical CPU count. One fully occupied core on a 12-core machine contributes about 8.3%. First samples, changed identities, counter resets and invalid intervals have no CPU delta. Process readings outside the whole-machine range are discarded. CPU is averaged over the actual interval between passes.
-
-System memory is physical memory less free and inactive pages. This working estimate can differ from Activity Monitor and does not indicate pressure. The AI estimate sums available process physical footprints. Shared allocations and inaccessible processes can skew it in either direction. A dash indicates missing data. A ≥ prefix marks a subtotal of measured processes. Coverage warnings also flag incomplete process enumeration or missing memory readings. The chart skips incomplete AI subtotals and expands above 100% if overlapping footprints exceed physical memory. Global and AI figures are independent.
-
-Swap comes from `vm.swapusage`. At startup and resume, AiMonit checks the optional [XNU pressure flag](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_memorystatus_notify.c) through sysctl. If restricted or unrecognized, pressure stays unavailable until a Dispatch event arrives. Elevated and critical pressure use an amber warning. Pausing freezes readings. A new baseline starts on resume, wake and interval changes.
-
-### Process ownership
-
-Each PID is sampled once per pass. The reader checks process start time before and after ownership lookup to reject stale identities. It caches the owner by PID, start time and process name while the process remains in the sample. Bundle metadata is carried over for live bundles and the native icon cache holds at most 96 entries.
-
-The outer application bundle owns nested helpers, including reparented renderers and GPU processes. We use bundle identifiers for known hosts, including `com.openai.codex` even if the app is named ChatGPT. Applications and AI Workloads use the same product name. The host path is available on hover. macOS code-signing clones are resolved through the running application’s registered URL. A parent PID alone cannot establish ownership of an external command. Unresolved helpers remain in the process list. Named app and standalone executable matches are heuristics. Bundle IDs are not verified code signatures. A same-name exec without a PID change can leave cached ownership stale.
-
-A process contributes to at most one AI group. Shared memory can still count toward multiple physical footprints. Embedded non-AI work also contributes. The two pages are different views of the same counters and must not be summed.
-
-The registry includes Ollama, LM Studio, Claude, Claude Code, Codex, ChatGPT, Cursor, Windsurf, Jan, GPT4All, Open WebUI and selected MLX and llama.cpp commands. Names can collide or be truncated. Interpreted programs may appear as Python. Groups represent detected products, including idle apps. Cloud and hybrid totals reflect only their local processes.
-
-## Known limitations
-
-- Ollama is the only supported runtime. No cloud usage, costs or remote resource measurements. Live generation has been checked with a small local Qwen model. Detection of a stopped installation is best effort. A custom installation outside Launch Services and common paths may be missed.
-- GPU utilization is unavailable. See the [GPU feasibility study](GPU.md). GPU helper processes can still contribute local CPU and memory.
-- Resource samples restart on resume, wake and interval changes. Completed tests and model events remain in bounded memory until quit. The first loaded inventory after a gap establishes a fresh baseline. Rendering charts can temporarily increase the monitor’s own memory use.
-- The deployment target is macOS 14. Runtime validation was on a newer Apple Silicon Mac. Native control tests exercised the popover and window reopening. Physical click-through and icon appearance directly in Finder and the Dock still need visual confirmation.
+The script builds Release, bundles the icon and translations, and signs the app locally. Ollama is optional. If you already run it on this Mac, open **Local Models** to check the connection. AiMonit never downloads models.
 
 ## Privacy
 
-The optional download link opens the Ollama site in your browser. The only app network requests are to the local Ollama endpoint, using an ephemeral session with redirects rejected. Model actions send the selected name and generation tests use a fixed prompt. AiMonit excludes names marked remote by either inventory or model details. Both testing and unloading recheck model details and the current loaded list. Tests additionally require architecture metadata. Use a trusted local service because AiMonit cannot control its forwarding or logging. No account, telemetry, privileged helper, traffic interception or persistent measurements. Process names and counters stay in memory. Only preferences persist. This local build runs outside App Sandbox to allow process enumeration with ordinary user permissions. Sandbox compatibility and distribution still need evaluation.
+AiMonit has no telemetry and requires no account or hosted backend. Process names and measurements stay in memory. Only preferences persist. AiMonit runs outside App Sandbox with ordinary user permissions.
 
-## Development
+AiMonit checks the local Ollama endpoint at `localhost:11434`. It excludes models identified as remote. Use a trusted service because AiMonit cannot control how that service logs or forwards requests. [Security reporting](SECURITY.md).
 
-Open Package.swift in Xcode or use `swift run` and `swift test`. See [contribution notes](CONTRIBUTING.md) for formatting, automated checks and manual validation. Apache-2.0.
+## Roadmap
+
+| Stage | Scope |
+| --- | --- |
+| Available today | AI app detection, local CPU and memory estimates, menu bar monitoring, Ollama inventory and confirmed tests |
+| In development | Public launch documentation and validation |
+| Planned | Cloud usage reporting, [GPU monitoring](GPU.md), storage, workload comparisons and persistent history |
+
+Cloud token counts, provider costs and remote hardware usage are currently unavailable.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the local workflow, tests and guidance on proposing integrations.
+
+Developed by [IDLABS IO](https://github.com/IDLABS-IO) · [Apache License 2.0](LICENSE)
