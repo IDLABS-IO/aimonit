@@ -28,93 +28,155 @@ struct AppIcon: View {
 
 struct Applications: View {
   let sample: SystemSnapshot
+  let workloads: Bool
   @State private var search = ""
   @State private var raw = false
-  var body: some View {
-    HStack {
-      TextField(tr("search"), text: $search)
-      Picker("", selection: $raw) {
-        Text(tr("apps")).tag(false)
-        Text(tr("process")).tag(true)
-      }.pickerStyle(.segmented).fixedSize()
-    }
-    if raw {
-      Table(sample.rows.filter(matches)) {
-        TableColumn(tr("process"), value: \.name)
-        TableColumn("PID") { Text(String($0.id.pid)) }.width(65)
-        TableColumn("CPU") { Text(percent($0.cpu)) }.width(85)
-        TableColumn(tr("ram")) { Text(bytes($0.memory)) }.width(110)
-      }
-    } else {
-      Headers(ai: false)
-      ScrollView {
-        LazyVStack(spacing: 10) {
-          ForEach(
-            sample.applications.filter {
-              search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)
-                || $0.rows.contains(where: matches)
-            }
-          ) { app in
-            ProcessGroup(name: app.name, rows: app.rows, kind: nil)
-            Divider()
-          }
-        }
-      }
-    }
-  }
+  @State private var selected: String?
+  @State private var hovered: String?
+  @State private var expanded = Set<String>()
   private func matches(_ row: ProcessSample) -> Bool {
     search.isEmpty || row.name.localizedCaseInsensitiveContains(search)
       || String(row.id.pid).contains(search)
   }
-}
-
-struct Headers: View {
-  let ai: Bool
   var body: some View {
-    HStack {
-      Text(tr("app"))
-      Spacer()
-      if ai { Text(tr("type")).frame(width: 90) }
-      Text(tr("process")).frame(width: 75)
-      Text("CPU").frame(width: 75, alignment: .trailing)
-      Text(tr("ram") + " ≈").frame(width: 100, alignment: .trailing)
-    }.font(.caption.weight(.medium)).foregroundStyle(.secondary)
-  }
-}
-
-struct ProcessGroup: View {
-  let name: String
-  let rows: [ProcessSample]
-  let kind: WorkloadKind?
-  var body: some View {
-    DisclosureGroup {
-      ForEach(rows) { row in
+    let groups =
+      workloads || raw
+      ? []
+      : sample.applications.filter {
+        search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)
+          || $0.rows.contains(where: matches)
+      }
+    let ai =
+      workloads
+      ? sample.groups.filter {
+        search.isEmpty || $0.id.name.localizedCaseInsensitiveContains(search)
+          || $0.rows.contains(where: matches)
+      } : []
+    let rows = raw && !workloads ? sample.rows.filter(matches) : []
+    let visibleRows = workloads ? ai.count : groups.count
+    let childRows =
+      expanded.isEmpty
+      ? 0
+      : (workloads
+        ? ai.reduce(0) { $0 + (expanded.contains($1.id.name) ? $1.rows.count : 0) }
+        : groups.reduce(0) { $0 + (expanded.contains($1.id) ? $1.rows.count : 0) })
+    VStack(alignment: .leading, spacing: 14) {
+      HStack(spacing: 12) {
         HStack {
-          Text(row.name).lineLimit(1).truncationMode(.middle)
-          Spacer()
-          Text("PID " + String(row.id.pid)).font(.caption).frame(width: 75)
-          Text(percent(row.cpu)).frame(width: 75, alignment: .trailing)
-          Text(bytes(row.memory)).frame(width: 100, alignment: .trailing)
-        }.font(.callout).foregroundStyle(.secondary).padding(.vertical, 3)
-      }
-    } label: {
-      HStack {
-        AppIcon(owner: rows.first?.owner)
-        VStack(alignment: .leading) {
-          Text(name).fontWeight(.medium).lineLimit(1)
-          if kind != nil {
-            Text(
-              tr("detected")
-                + ((rows.first?.owner?.name).flatMap { $0 == name ? nil : " · " + $0 } ?? "")
-            ).font(.caption).foregroundStyle(.secondary)
+          Image(systemName: "magnifyingglass").foregroundStyle(Design.muted)
+          TextField(tr("search"), text: $search).textFieldStyle(.plain)
+          if !search.isEmpty {
+            Button {
+              search = ""
+            } label: {
+              Image(systemName: "xmark.circle.fill")
+            }.buttonStyle(.plain).accessibilityLabel(tr("clear"))
           }
-        }.help(rows.first?.owner?.path ?? name)
-        Spacer()
-        if let kind { Text(tr(kind.rawValue)).frame(width: 90) }
-        Text(String(rows.count)).frame(width: 75)
-        Text(percent(rows.sum(\.cpu))).frame(width: 75, alignment: .trailing)
-        Text(bytes(rows.sum(\.memory))).frame(width: 100, alignment: .trailing)
+        }.padding(.horizontal, 10).frame(height: 30).background(
+          Design.surface, in: .rect(cornerRadius: 6)
+        ).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Design.line))
+        if !workloads {
+          Picker("", selection: $raw) {
+            Text(tr("apps")).tag(false)
+            Text(tr("process")).tag(true)
+          }.pickerStyle(.segmented).fixedSize().accessibilityLabel(tr("type"))
+        }
       }
-    }.monospacedDigit()
+      if workloads ? ai.isEmpty : raw ? rows.isEmpty : groups.isEmpty {
+        StateMessage(
+          symbol: search.isEmpty ? "sparkles" : "magnifyingglass",
+          title: tr(search.isEmpty ? sample.rows.isEmpty ? "failed" : "empty" : "noMatches"),
+          detail: tr(search.isEmpty ? "emptyHelp" : "searchHelp"))
+      } else if raw && !workloads {
+        Table(rows) {
+          TableColumn(tr("process"), value: \.name)
+          TableColumn("PID") { Text(String($0.id.pid)) }.width(70)
+          TableColumn("CPU") { Text(percent($0.cpu)) }.width(85)
+          TableColumn(tr("ram")) { Text(bytes($0.memory)) }.width(110)
+        }
+      } else {
+        VStack(spacing: 0) {
+          line(tr("app"), "CPU", tr("memoryHeader"), tr(workloads ? "type" : "process"))
+            .font(Design.caption).foregroundStyle(Design.muted).frame(height: 32)
+          ScrollView {
+            LazyVStack(spacing: 0) {
+              if workloads {
+                ForEach(ai) { group in
+                  groupRow(group.id.name, group.id.name, group.rows, group.id.kind)
+                }
+              } else {
+                ForEach(groups) { group in
+                  groupRow(group.id, group.name, group.rows, nil)
+                }
+              }
+            }
+          }.frame(maxHeight: CGFloat(visibleRows * 37 + childRows * 33))
+        }.surface()
+      }
+      HStack(alignment: .top) {
+        if sample.missing > 0 || sample.rows.contains(where: { $0.memory == nil }) {
+          Label(tr("partialShort"), systemImage: "circle.fill").foregroundStyle(Design.warning)
+            .help(tr("partial"))
+        }
+        Text(tr("coverage")).foregroundStyle(Design.muted)
+      }.font(Design.detail)
+    }
+  }
+
+  private func line(_ name: String, _ cpu: String, _ memory: String, _ state: String) -> some View {
+    HStack(spacing: 12) {
+      Text(name).lineLimit(1).truncationMode(.middle)
+      Spacer(minLength: 0)
+      values(cpu, memory, state)
+    }.padding(.horizontal, 14)
+  }
+
+  @ViewBuilder private func values(_ cpu: String, _ memory: String, _ state: String) -> some View {
+    Text(cpu).frame(width: 74, alignment: .trailing)
+    Text(memory).frame(width: 106, alignment: .trailing)
+    Text(state).frame(width: 90, alignment: .leading)
+  }
+
+  @ViewBuilder private func groupRow(
+    _ key: String, _ name: String, _ rows: [ProcessSample], _ kind: WorkloadKind?
+  ) -> some View {
+    let open = expanded.contains(key)
+    let memory = rows.sum(\.memory)
+    let cpu = rows.sum(\.cpu)
+    Design.line.frame(height: 1)
+    Button {
+      selected = key
+      if open { expanded.remove(key) } else { expanded.insert(key) }
+    } label: {
+      HStack(spacing: 12) {
+        Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption2).foregroundStyle(
+          Design.secondary
+        ).frame(width: 8)
+        AppIcon(owner: rows.first?.owner)
+        Text(name).lineLimit(1).truncationMode(.middle)
+        Spacer(minLength: 0)
+        Text(percent(cpu)).frame(width: 74, alignment: .trailing)
+        Text(bytes(memory, estimated: true)).frame(width: 106, alignment: .trailing)
+        HStack(spacing: 5) {
+          if memory.partial || cpu.partial {
+            Circle().fill(Design.warning).frame(width: 6, height: 6).help(tr("partial"))
+          }
+          Text(kind.map { tr($0.rawValue) + " · " + String(rows.count) } ?? String(rows.count))
+            .lineLimit(1).minimumScaleFactor(0.8)
+        }.font(Design.detail).foregroundStyle(Design.secondary).frame(
+          width: 90, alignment: .leading)
+      }.padding(.horizontal, 14).frame(height: 36).monospacedDigit().contentShape(Rectangle())
+        .background(selected == key ? Design.selected : hovered == key ? Design.hover : .clear)
+    }.buttonStyle(.plain).onHover { hovered = $0 ? key : nil }.help(rows.first?.owner?.path ?? name)
+      .accessibilityAddTraits(selected == key ? .isSelected : [])
+      .accessibilityValue(tr(open ? "expanded" : "collapsed"))
+    if open {
+      ForEach(rows) { row in
+        Design.line.frame(height: 1).padding(.leading, 66)
+        line(row.name, percent(row.cpu), bytes(row.memory), "PID " + String(row.id.pid))
+          .padding(.leading, 54).frame(height: 32).font(Design.detail).monospacedDigit()
+          .foregroundStyle(Design.secondary)
+      }
+    }
   }
 }

@@ -13,6 +13,11 @@ AiMonit is a lightweight, local-first macOS AI workload monitor built with Swift
 - Write for human readers. Keep imports clean, separate logical steps with whitespace and use explicit control flow for complex expressions. Comment on intent and constraints rather than obvious steps.
 - Use native controls, established colors and focused view sections. Keep collection and transport outside views. Avoid a custom component or view model per view. Preserve accessibility, English and French, both themes, preferences and menu bar behavior. Avoid decorative changes and fictitious metrics.
 
+## UI/UX fidelity
+
+- Treat approved product designs as the visual source of truth. Preserve the shared design tokens and native macOS behavior. Document intentional adaptations and missing references. Never silently simplify layouts or invent unavailable metrics.
+- Add UI abstractions only for demonstrated reuse. Review visual changes independently of build correctness. Compare actual app screenshots with references in both appearances, at compact sizes and in both languages.
+
 ## Concurrency and performance
 
 - Give long-lived tasks and observers explicit owners. Prefer structured concurrency, honor cancellation, serialize collection and reject stale results. Handle pause, resume, sleep and wake. Keep expensive work off the main actor.

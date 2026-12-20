@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     WindowGroup("AiMonit", id: "main") {
       MainContent(monitor: monitor, status: status).onAppear { Self.apply(appearance) }.frame(
         minWidth: 810, minHeight: 550)
-    }.defaultSize(width: 1050, height: 710)
+    }.windowStyle(.hiddenTitleBar).defaultSize(width: 1180, height: 800)
       .commands {
         CommandGroup(replacing: .newItem) {}
         CommandGroup(after: .windowArrangement) {
@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Picker(tr("appearance"), selection: $appearance) {
           ForEach(["auto", "light", "dark"], id: \.self) { Text(tr($0)).tag($0) }
         }.pickerStyle(.segmented).onChange(of: appearance) { _, value in Self.apply(value) }
-      }.tint(Color(red: 0.06, green: 0.55, blue: 0.47)).formStyle(.grouped).frame(
+      }.tint(Design.mint).formStyle(.grouped).frame(
         width: 460, height: 200)
     }
   }

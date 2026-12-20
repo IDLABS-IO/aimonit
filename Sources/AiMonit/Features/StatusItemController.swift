@@ -76,7 +76,15 @@ import SwiftUI
       case .count: value = snapshot.rows.isEmpty ? "—" : String(snapshot.groups.count)
       default: value = bytes(snapshot.ai.sum(\.memory), estimated: true)
       }
-      let title = " AI " + value
+      var title = " AI " + value
+      // Only a rate belonging to an ongoing request can be shown as live.
+      if mode == .memory, !paused, let active = monitor.runtime.active {
+        if let report = active.result, report.tokensPerSecond != nil {
+          title += " · " + speed(report)
+        } else {
+          title += " · " + tr("testing")
+        }
+      }
       if button?.title != title { button?.title = title }
     } onChange: { [weak self] in
       Task { @MainActor in self?.refresh() }
