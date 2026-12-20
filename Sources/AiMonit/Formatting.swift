@@ -22,3 +22,16 @@ func bytes(_ total: ProcessTotal<UInt64>, estimated: Bool = false) -> String {
 func percent(_ total: ProcessTotal<Double>) -> String {
   (total.partial ? "≥ " : "") + percent(total.value)
 }
+
+private let chipName: String? = {
+  var name = [CChar](repeating: 0, count: 128)
+  var size = name.count
+  guard sysctlbyname("machdep.cpu.brand_string", &name, &size, nil, 0) == 0 else { return nil }
+  return String(
+    decoding: name.prefix(while: { $0 != 0 }).map(UInt8.init(bitPattern:)), as: UTF8.self)
+}()
+
+func deviceSummary(_ sample: SystemSnapshot) -> String {
+  [chipName, bytes(sample.total) + " " + tr("deviceMemory")].compactMap { $0 }.joined(
+    separator: " · ")
+}

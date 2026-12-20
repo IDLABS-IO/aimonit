@@ -28,16 +28,16 @@ struct Activity: View {
               xEnd: .value("End", min(session.end ?? sample.date, sample.date)),
               yStart: .value("Low", 0.0), yEnd: .value("High", upper)
             )
-            .foregroundStyle(Color.mint.opacity(0.2)).accessibilityLabel(session.name)
+            .foregroundStyle(Design.mint.opacity(0.2)).accessibilityLabel(session.name)
             RuleMark(x: .value("Time", max(session.start, start))).foregroundStyle(
-              Color.mint.opacity(0.7)
+              Design.mint.opacity(0.7)
             ).accessibilityLabel(session.name)
           }
         }
         ForEach(runtime.events) { event in
           if event.date >= start && event.date <= sample.date {
             RuleMark(x: .value("Time", event.date)).foregroundStyle(
-              event.loaded ? Color.teal : Color.orange
+              event.loaded ? Design.mint : Design.secondary
             )
             .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3])).accessibilityLabel(
               event.name + " " + tr(event.loaded ? "loaded" : "unloaded"))
@@ -49,7 +49,7 @@ struct Activity: View {
               x: .value("Time", point.id), y: .value(tr("memory"), ai),
               series: .value("Metric", "AI-\(point.aiSeries.timeIntervalSinceReferenceDate)")
             )
-            .foregroundStyle(Color.teal).lineStyle(StrokeStyle(lineWidth: 1.6, dash: [4, 2]))
+            .foregroundStyle(Design.mint).lineStyle(StrokeStyle(lineWidth: 1.6, dash: [4, 2]))
           }
           if let memory = point.memory {
             LineMark(
@@ -85,7 +85,7 @@ struct Activity: View {
       }
       .frame(height: 110)
       HStack {
-        Text("┄  " + tr("memory")).foregroundStyle(.teal)
+        Text("┄  " + tr("memory")).foregroundStyle(Design.mint)
         Spacer()
         if let last = sessions.last, (last.end ?? sample.date) >= start {
           Text(tr("session") + " · " + last.name)
@@ -113,7 +113,7 @@ struct Activity: View {
           Text(tr("pressure") + "  ·  " + tr(pressure))
         }
         .foregroundStyle(
-          elevated ? Color(red: 229 / 255, green: 182 / 255, blue: 107 / 255) : .secondary)
+          Design.pressure(pressure) ?? Design.secondary)
       }.font(.caption).foregroundStyle(.secondary)
     }
   }
